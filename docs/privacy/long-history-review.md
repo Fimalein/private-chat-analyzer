@@ -61,3 +61,21 @@ The review script now also checks the size label, the warning on long TXT/JSONL 
 | Full-screen viewer | 195 | 259 |
 
 Full screen makes review easier, but a long history is still a lot to read, so the warning points users to a narrower scope. Still open: enabling each file's checkbox only after scrolling to the end, which is a weak signal and not proof of reading. Nothing here proves that a person actually read the files.
+
+## Large-history performance probe on 2026-11-29
+
+`scripts/perf-large-history.cjs` imports fabricated LINE exports of 2,000 to 100,000 messages into the static build (desktop-size headless Chromium on a CI-class Linux container) and records timing, interaction latency and JS heap. Generate inputs with `node scripts/generate-synthetic-long-chat.mjs --messages N --out benchmark-output/SYNTHETIC_FIXTURE-perf-N.txt`.
+
+Findings and fixes:
+
+- The approval snapshot and context ID serialize the whole imported transcript with `JSON.stringify`, and both were rebuilt on every render. They are now memoized on their inputs. The exact-string comparison and the byte-exact handoff check are unchanged. Default-scope checkbox latency at 10,000 messages dropped from 35–43 ms to 1–2 ms.
+- An "all" selection of 50,000 synthetic messages produces a JSONL file above the 8,000,000-character inspection limit. The guard correctly failed closed, but with the same error as a found credential, and the dialog only said "Export failed". It now throws `ExportTooLargeError`, which still blocks, and the dialog asks the user to narrow the scope.
+
+| Messages | Import → dashboard | Heap at dashboard | Default-scope click | "All" preview |
+| --- | --- | --- | --- | --- |
+| 2,000 | 0.19 s | 7 MB | 1 ms | 0.8 s |
+| 10,000 | 0.36 s | 19 MB | 1–2 ms | 2.4 s (heap 35 MB) |
+| 50,000 | 1.2 s | 60 MB | 2–4 ms | blocked as too large after 6.6 s |
+| 100,000 | 2.0 s | 115 MB | 2 ms | blocked as too large after 14.5 s |
+
+Still open: an oversized "all" selection keeps the main thread busy for several seconds before the too-large message appears. A size estimate could reject it earlier. Phone hardware is slower than this container, and results on a real Android device are not measured (#51).
