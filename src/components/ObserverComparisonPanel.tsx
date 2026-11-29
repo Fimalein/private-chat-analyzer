@@ -39,7 +39,7 @@ export function ObserverComparisonPanel({ locale, files }: {
   return (
     <section className="mt-4 space-y-3 rounded-xl border border-card-border p-3 text-xs">
       <h3 className="font-semibold text-accent-deep">{ja ? "2つの分析結果を端末内で比較" : "Compare two judgments locally"}</h3>
-      <p className="leading-5 text-muted">{ja ? "同じ範囲・設定の通常版と入替版を別々のチャットで分析したJSONを貼り付けてください。入力は保存・送信されません。別の会話や設定の回答は自動判別できません。一致しても中立性や事実の正しさを保証しません。" : "Paste JSON from separate sessions for the same scope and settings. Nothing is saved or sent. This cannot verify provenance, impartiality or factual correctness."}</p>
+      <p className="leading-5 text-muted">{ja ? "同じ範囲・設定の通常版と入替版を別々のチャットで分析したJSONを貼り付けてください。このアプリは入力を保存・送信しません。ただし端末やブラウザのクリップボード等は管理できません。別の会話や設定の回答は自動判別できません。一致しても中立性や事実の正しさを保証しません。" : "Paste JSON from separate sessions for the same scope and settings. This app does not persist or send inputs; device/browser clipboard behavior is outside its control. This cannot verify provenance, impartiality or factual correctness."}</p>
       {([[original, setOriginal, ja ? "通常版のJSON" : "Original JSON"], [swapped, setSwapped, ja ? "入替版のJSON" : "Swapped JSON"]] as const).map(([value, setter, label], i) => (
         <label key={i} className="block">{label}
           <textarea autoComplete="off" spellCheck={false} maxLength={1000000} value={value} onChange={e => {
