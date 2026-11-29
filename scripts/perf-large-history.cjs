@@ -41,11 +41,12 @@ async function clickLatency(page, locator) {
   return page.evaluate(el => new Promise(resolve => {
     const start = performance.now();
     el.click();
-    requestAnimationFrame(() => setTimeout(() => resolve(Math.round(performance.now() - start)), 0));
+    setTimeout(() => resolve(Math.round(performance.now() - start)), 0);
   }), handle);
 }
 
 async function measure(browser, fixturePath) {
+  const step = name => process.env.PERF_DEBUG && console.error("step", name);
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block" });
   await context.addInitScript(() => {
     window.localStorage.setItem("chatstory-locale", "en");
@@ -67,6 +68,7 @@ async function measure(browser, fixturePath) {
   await page.goto(origin, { waitUntil: "networkidle" });
   const source = readFileSync(fixturePath);
   const result = { fixture: basename(fixturePath), bytes: source.length };
+  step("heapBeforeImportMb");
   result.heapBeforeImportMb = await heapMb(page);
 
   let started = Date.now();
@@ -74,28 +76,34 @@ async function measure(browser, fixturePath) {
   await page.getByRole("heading", { name: /Check this chat/ }).waitFor({ timeout: 300_000 });
   await page.getByRole("button", { name: /Open dashboard/ }).click();
   await page.getByRole("button", { name: /Export for ChatGPT/ }).waitFor({ timeout: 300_000 });
+  step("importToDashboardMs");
   result.importToDashboardMs = Date.now() - started;
   result.heapDashboardMb = await heapMb(page);
 
   started = Date.now();
   await page.getByRole("button", { name: /Export for ChatGPT/ }).click();
   await page.getByLabel("Export message scope").waitFor();
+  step("openDialogMs");
   result.openDialogMs = Date.now() - started;
 
   const ack = page.getByRole("checkbox", { name: /I understand that downloading/ });
+  step("recent25ToggleMs");
   result.recent25ToggleMs = [await clickLatency(page, ack), await clickLatency(page, ack)];
 
   await page.getByLabel("Export message scope").selectOption("all");
   started = Date.now();
   await page.getByRole("button", { name: /Generate local preview of 4 exact files/ }).click();
   await page.getByRole("textbox", { name: "Full selected export file preview" }).waitFor({ timeout: 300_000 });
+  step("allPreviewMs");
   result.allPreviewMs = Date.now() - started;
   result.heapWithAllPreviewMb = await heapMb(page);
 
   const fileTab = page.getByRole("button", { name: "chat_redacted.jsonl", exact: true });
+  step("allPreviewTabSwitchMs");
   result.allPreviewTabSwitchMs = await clickLatency(page, fileTab);
   const reviewed = page.getByRole("checkbox", { name: /I reviewed the entire selected file/ });
   result.allPreviewCheckboxMs = [await clickLatency(page, reviewed), await clickLatency(page, reviewed)];
+  step("longTasks");
   result.longTasks = await page.evaluate(() => ({
     count: window.__longTasks.length,
     maxMs: Math.max(0, ...window.__longTasks),
