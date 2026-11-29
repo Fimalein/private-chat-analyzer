@@ -42,7 +42,7 @@ jobs:
           npm init -y >/dev/null
           npm install --no-package-lock --ignore-scripts --no-audit --no-fund playwright@1.56.1
           npx playwright install --with-deps chromium
-      - name: Inspect import, privacy review, ZIP export and explorer network boundary
+      - name: Inspect import, privacy review, reviewed export and explorer network boundary
         env:
           NODE_PATH: ${{ runner.temp }}/privacy-driver/node_modules
           CHATSTORY_TEST_ORIGIN: http://127.0.0.1:4173/private-chat-analyzer/

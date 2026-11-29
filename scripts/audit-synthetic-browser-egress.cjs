@@ -69,14 +69,29 @@ const syntheticChat = [
     await page.getByRole("button", { name: "メッセージ検索" }).waitFor();
 
     // Exercise privacy review, then verify the explicitly requested ZIP stays local.
-    await page.getByRole("button", { name: /プライバシー確認/ }).click();
+    await page.getByRole("button", { name: /^プライバシー確認/ }).click();
     await page.getByRole("heading", { name: "プライバシー確認" }).waitFor();
     await page.getByRole("button", { name: "閉じる" }).last().click();
 
+    // The reviewed export: acknowledge the recipient, preview and confirm all
+    // four files, approve them, then save the approved ZIP locally.
     await page.getByRole("button", { name: /ChatGPT用に書き出す/ }).click();
+    const saveZip = page.getByRole("button", { name: "承認済みZIPを保存（外部送信なし）" });
+    assert.equal(await saveZip.isDisabled(), true, "ZIP save must be locked before review");
+    await page.getByRole("checkbox", { name: /手動で共有すると選択した共有先にファイルの内容が渡ることを理解しました/ }).check();
+    await page.getByRole("button", { name: "4ファイルの全文プレビューを作成" }).click();
+    const viewer = page.getByRole("textbox", { name: "Full selected export file preview" });
+    await viewer.waitFor();
+    for (const name of ["chat_redacted.txt", "chat_redacted.jsonl", "analysis_index.json", "ChatGPT_analysis_instructions.txt"]) {
+      await page.getByRole("button", { name, exact: true }).click();
+      assert.ok((await viewer.inputValue()).length > 0, "Each preview must show file content");
+      await page.getByRole("checkbox", { name: "このファイルの全文を確認しました" }).check();
+      assert.equal(await saveZip.isDisabled(), true, "Per-file review alone must not unlock saving");
+    }
+    await page.getByRole("button", { name: "この4ファイルの内容を承認する" }).click();
     const [download] = await Promise.all([
       page.waitForEvent("download"),
-      page.getByRole("button", { name: "4ファイルをZIPで保存" }).click(),
+      saveZip.click(),
     ]);
     assert.equal(download.suggestedFilename(), "ChatStory_analysis_pack.zip");
     await page.getByRole("button", { name: "閉じる" }).last().click();
@@ -87,12 +102,14 @@ const syntheticChat = [
 
     assert.ok(checkedRequests > 0, "No page network requests were observed");
     assert.deepEqual(failures, [], "Unexpected data egress or third-party request detected");
-    console.log("Synthetic browser egress audit passed (import, review, ZIP and explorer).");
+    console.log("Synthetic browser egress audit passed (import, privacy review, reviewed four-file ZIP and explorer).");
   } finally {
     await browser.close();
   }
 })().catch((error) => {
   // Do not print file contents, network URLs, or request headers.
   console.error("Synthetic browser egress audit failed:", error.name || "Error");
+  // Local debugging only (synthetic data); CI never sets this.
+  if (process.env.AUDIT_DEBUG === "1") console.error(error.message);
   process.exitCode = 1;
 });
