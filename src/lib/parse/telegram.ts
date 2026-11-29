@@ -54,10 +54,8 @@ export function parseTelegramChat(text: string): ParsedChat {
   }
 
   if (participants.size !== 2) {
-    console.error(
-      "[Telegram parser] expected exactly two participants",
-      [...participants.keys()],
-    );
+    // Log a count only: participant names are private chat data.
+    console.error("[Telegram parser] expected exactly two participants; found", participants.size);
     throw new Error("NOT_TWO_USERS");
   }
 
@@ -105,6 +103,22 @@ function parseTelegramMessage(
 
   const content = telegramText(item.text);
   const mediaTypes = telegramMediaTypes(item);
+  const structured = content || mediaTypes.length > 0 ? null : unimportedPlaceholder(item);
+  if (structured) {
+    // Keep the message visible without exporting contact/location/poll details.
+    return {
+      participant,
+      messages: [{
+        id: baseId,
+        timestamp,
+        senderId: participant.id,
+        senderName: participant.name,
+        content: structured,
+        platform: "telegram",
+        type: "system",
+      }],
+    };
+  }
   if (!content && mediaTypes.length === 0) return null;
 
   const messages: ChatMessage[] = [];
@@ -205,6 +219,27 @@ function telegramMediaTypes(item: JsonRecord): ChatMessage["type"][] {
     addMediaTypes(types, "system", mediaCount(item.file));
   }
   return types;
+}
+
+export const TELEGRAM_UNIMPORTED_PLACEHOLDERS = {
+  contact: "[Contact card: details not imported]",
+  location: "[Location: details not imported]",
+  poll: "[Poll: details not imported]",
+  other: "[Attachment: not imported]",
+} as const;
+
+function unimportedPlaceholder(item: JsonRecord): string | null {
+  if (item.contact_information != null || item.contact_vcard != null) {
+    return TELEGRAM_UNIMPORTED_PLACEHOLDERS.contact;
+  }
+  if (item.location_information != null || item.place_name != null || item.address != null) {
+    return TELEGRAM_UNIMPORTED_PLACEHOLDERS.location;
+  }
+  if (item.poll != null) return TELEGRAM_UNIMPORTED_PLACEHOLDERS.poll;
+  if (stringValue(item.media_type) || item.game_title != null || item.invoice_information != null) {
+    return TELEGRAM_UNIMPORTED_PLACEHOLDERS.other;
+  }
+  return null;
 }
 
 function addMediaTypes(

@@ -30,11 +30,21 @@ A successful scan is not proof of complete anonymization. Names, places, dates, 
 
 For the exact runtime behavior, review actions, export gate, and date-anonymization modes, see the [runtime privacy model](docs/privacy/runtime-privacy-model.md).
 
+## Release status
+
+**Experimental, for personal use.** The reviewed ChatGPT export was checked with fabricated data, automated tests, a synthetic Chromium network audit and one independent AI code review. It has **not** had a human third-party privacy review.
+
+- **LINE** is the primary supported import. Telegram and Meta parsers exist but receive less testing.
+- **Android is not verified on a real device** ([#51](https://github.com/Fimalein/private-chat-analyzer/issues/51)). Phone-sized checks use desktop Chromium emulation only.
+- **Observer comparison mode is experimental.** Its neutrality has not been measured with a real model ([#52](https://github.com/Fimalein/private-chat-analyzer/issues/52)).
+- Secret detection is best-effort ([coverage matrix](docs/privacy/secret-guard-coverage-matrix.md)). How LINE writes location/contact details into its TXT export is not verified ([disclosure table](docs/privacy/unsupported-content-disclosure.md)).
+- Very large "all messages" selections are blocked as too large to inspect; narrow the scope instead ([measurements](docs/privacy/long-history-review.md)).
+
 ## Features
 
 - **Browser-local import and analysis**: parsing, charts, message exploration, privacy mappings, and export preparation operate on the client side.
 - **Privacy Review**: scan supported structured PII and choose pseudonymize, redact, or keep / ignore.
-- **Privacy-audited ChatGPT export pack**: generate anonymized TXT, JSONL, a navigation-only analysis index, and model instructions; remaining high-risk structured findings block export.
+- **Reviewed ChatGPT export pack**: choose a scope (last 25 messages by default), then review the exact TXT, JSONL, navigation-only analysis index and model instructions in full (full-screen view available) and approve them before a local ZIP save or device share. Remaining high-risk structured findings and recognized credentials block export, and any change to the source, mappings, scope, date mode or recipient revokes approval.
 - **Optional date anonymization**: keep exact timestamps, shift all dates by whole weeks, or export relative `DAY_0001`-style chronology.
 - **Message explorer**: search/filter/sort structured messages and inspect nearby context.
 - **Interactive charts**: explore message volume, activity patterns, initiative, words, and other chat statistics.

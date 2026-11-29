@@ -14,6 +14,20 @@ Remediation applied on the security branch:
 - `npm audit --omit=dev --audit-level=high` passes after the update.
 - the full test suite and production build pass after the update.
 
+## 2026-10-24 production advisory refresh
+
+A new `npm audit --omit=dev --audit-level=high` failure was observed on Next.js `16.4.0` after the earlier remediation. The GitHub advisory feed listed critical Next.js issues in image optimization, Server Actions and `use cache` routes (for example [GHSA-2464-fhr4-w9xw](https://github.com/advisories/GHSA-2464-fhr4-w9xw)). This static-export app is not evidence that those server routes were exploitable here, but the vulnerable package still violated our fail-closed dependency release gate.
+
+The PR branch now pins `next` and `eslint-config-next` to **16.4.3**, with the lockfile resolved by `npm install --package-lock-only --ignore-scripts` on the GitHub runner. The read-only probe's **production audit passed**. Final PR CI and the ordinary dependency workflow must also pass before treating the branch as verified. No `npm audit fix --force` or credential-bearing workflow was used.
+
+The full audit separately reported tooling issues in `vitest` / `@vitest/mocker`, `vite`, and a transitive `zod`; these remain to be triaged by reachability and fixed versions. The production high/critical audit remains a mandatory gate, and a passing audit does **not** establish chat anonymization.
+
+## 2026-11-29 production advisory refresh
+
+`npm audit --omit=dev` reported one **moderate** finding for `next` 16.0.0–16.4.4, covering seven advisories in `use cache`/`unstable_cache`, image optimization, Edge runtime and self-hosted response forwarding (for example [GHSA-mfr8-8qww-v76h](https://github.com/advisories/GHSA-mfr8-8qww-v76h) and [GHSA-7qx7-33qx-rqx2](https://github.com/advisories/GHSA-7qx7-33qx-rqx2)). This static export does not run those server features, but the update keeps the production dependency set clean.
+
+`next` and `eslint-config-next` are now pinned to **16.4.6** (published 2026-11-09). After the update, `npm audit --omit=dev` reports 0 vulnerabilities, and the full test suite and production build pass. `npm audit fix --force` was not used.
+
 ## Residual development-only findings
 
 A full `npm audit` still reports high-severity findings through the development-only lint chain:
