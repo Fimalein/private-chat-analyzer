@@ -12,6 +12,8 @@ const ZERO_WIDTH = /[\u200b-\u200d\u2060\ufeff]/g;
 const HTML_NUMERIC = /&#(?:x([0-9a-f]{1,6})|(\d{1,7}));/gi;
 const HTML_ENTITY = /&(amp|quot|apos|lt|gt);/gi;
 const UNICODE_ESCAPE = /\\u([0-9a-f]{4})/gi;
+const BASE64_RUN = /[A-Za-z0-9+/]{16,4096}={0,2}/g;
+const MAX_BASE64_RUNS = 256;
 const VALUE_PLACEHOLDER = /^(?:\[?(?:REDACTED(?:_[A-Z0-9_]+)?|MASKED|REMOVED)\]?|(?:CREDENTIAL|SECRET|TOKEN|PASSWORD)_[0-9]+)$/i;
 
 export type SecretAudit = { unmasked: number };
@@ -24,6 +26,27 @@ export class SecretExportBlockedError extends Error {
   }
 }
 
+function base64Decodings(text: string): string[] {
+  // Bounded: decode at most MAX_BASE64_RUNS printable UTF-8 runs. This catches
+  // a pasted base64 credential *assignment*; it cannot recognize an opaque
+  // base64 secret that has no recognizable label or prefix once decoded.
+  const decoded: string[] = [];
+  let runs = 0;
+  for (const match of text.matchAll(BASE64_RUN)) {
+    if (++runs > MAX_BASE64_RUNS) break;
+    const run = match[0];
+    if (run.length % 4 === 1) continue;
+    try {
+      const bytes = Uint8Array.from(atob(run.padEnd(Math.ceil(run.length / 4) * 4, "=")), c => c.charCodeAt(0));
+      const value = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+      if (!/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\ufffd]/.test(value)) decoded.push(value);
+    } catch {
+      // Not decodable as base64 UTF-8; the original form is still scanned.
+    }
+  }
+  return decoded.length ? [decoded.join("\n")] : [];
+}
+
 function inspectionForms(value: string): string[] {
   if (value.length > MAX_SCAN_CHARS) throw new SecretExportBlockedError();
   const found = new Set([value.normalize("NFKC").replace(ZERO_WIDTH, "")]);
@@ -31,6 +54,10 @@ function inspectionForms(value: string): string[] {
   for (let round = 0; round < 3; round++) {
     for (const text of [...found]) {
       const variants = [
+        // JSON/JS string escaping that survives as literal text (e.g. a JSON
+        // document pasted inside a message, then serialized again).
+        text.replace(/\\(["'\\/])/g, "$1"),
+        ...base64Decodings(text),
         text.replace(HTML_NUMERIC, (_, hex: string | undefined, decimal: string | undefined) => {
           const code = parseInt(hex || decimal || "0", hex ? 16 : 10);
           return code > 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff)
@@ -69,13 +96,19 @@ function findValues(text: string): string[] {
   // Generic assignment and JSON/YAML key-value styles, including tokens in
   // query strings. Only the VALUE is treated as a secret, so mapping a
   // credential value can preserve harmless surrounding conversation context.
-  collect(/\b(?:password|passwd|pwd|passphrase|api[_-]?key|client[_-]?secret|access[_-]?token|refresh[_-]?token|auth[_-]?token|id[_-]?token|token|secret|otp|verification[_-]?code|one[_-]?time[_-]?code|session[_-]?id|session[_-]?token|sessionid|csrftoken|oauth[_-]?code|x-amz-signature|signature)\b["']?\s*[:=]\s*["']?([^\s"'&,;\\#]{4,})/gi);
+  collect(/(?<![A-Za-z0-9])(?:[A-Za-z0-9]+[_-])*(?:password|passwd|pwd|pw|passphrase|passcode|api[_-]?key|apikey|client[_-]?secret|access[_-]?token|refresh[_-]?token|auth[_-]?token|id[_-]?token|token|secret|otp|verification[_-]?code|one[_-]?time[_-]?code|session[_-]?id|session[_-]?token|sessionid|csrftoken|oauth[_-]?code|x-amz-signature|signature)(?:[_-][A-Za-z0-9]+)*(?![A-Za-z0-9])["']?\s*[:=]\s*["']?([^\s"'&,;\\#]{4,})/gi);
+
+  // Numeric PINs are short, so require an explicit PIN label and digits only.
+  collect(/(?<![A-Za-z0-9])(?:pin|pin[_-]?code)(?![A-Za-z0-9])\s*[:=]\s*["']?(\d{4,8})(?!\d)/gi);
+
+  // Credential-bearing URL query parameters that are not caught by name above.
+  collect(/[?&](?:key|api[_-]?key|sig|code|auth|jwt)=([^\s&#"'<>]{8,})/gi);
 
   // Common Japanese credential labels followed by an explicit ASCII-style
   // value (fabricated examples are regression-tested). This intentionally
   // avoids treating arbitrary Japanese prose as a secret value; users must
   // still inspect unrecognized or non-ASCII credentials manually.
-  collect(/(?:パスワード|暗証番号|認証コード|確認コード|ワンタイム(?:パスワード|コード)|APIキー|シークレットキー)[ \t]*(?:[:：=]|は)[ \t]*["'「『]?([A-Za-z0-9_@.\\/+=!?#$%-]{4,})/gi);
+  collect(/(?:パスワード|暗証番号|認証(?:コード|番号)|確認(?:コード|番号)|ワンタイム(?:パスワード|コード)|PINコード|パスコード|APIキー|シークレットキー)(?:[ \t]*(?:[:：=]|は|が)[ \t]*["'「『]?|[ \t]*[「『"']|[ \t]+)([A-Za-z0-9_@.\\/+=!?#$%-]{4,})/gi);
 
   // Standalone API/authorization headers and credentials in natural language.
   collect(/\b(?:Bearer|Basic)\s+([a-z0-9._~+\/=-]{8,})\b/gi);
@@ -84,10 +117,17 @@ function findValues(text: string): string[] {
 
   // Typical opaque credentials and JWTs, with synthetic patterns in tests.
   collect(/\b(eyJ[A-Za-z0-9_-]{5,}\.eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{8,})\b/g);
-  collect(/\b((?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{16,}|AKIA[0-9A-Z]{16}|ASIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{28,}|xox[baprs]-[A-Za-z0-9-]{12,}|sk-(?:proj-|live-)[A-Za-z0-9_-]{16,}))\b/g);
+  collect(/\b((?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{16,}|AKIA[0-9A-Z]{16}|ASIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{28,}|xox[baprs]-[A-Za-z0-9-]{12,}|sk-[A-Za-z0-9_-]{20,}|(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}|ya29\.[A-Za-z0-9_-]{20,}|npm_[A-Za-z0-9]{30,}))\b/g);
+
+  // Password embedded in URL userinfo (scheme://user:password@host).
+  collect(/\b[a-z][a-z0-9+.-]*:\/\/[^\s:/@]+:([^\s@/]{4,})@/gi);
+
+  // Webhook URLs whose path itself is the credential (認証付き共有URL).
+  collect(/(https?:\/\/hooks\.slack\.com\/(?:services|workflows|triggers)\/[A-Za-z0-9/_-]{16,})/gi);
+  collect(/(https?:\/\/(?:canary\.|ptb\.)?discord(?:app)?\.com\/api\/webhooks\/\d+\/[A-Za-z0-9_-]{16,})/gi);
 
   // Check the payload too: replacing only the envelope marker is insufficient.
-  const pemPayloads = /-----BEGIN (?:[A-Z ]+ )?PRIVATE KEY-----([\s\S]*?)(?:-----END (?:[A-Z ]+ )?PRIVATE KEY-----|$)/g;
+  const pemPayloads = /-----BEGIN (?:[A-Z ]+ )?PRIVATE KEY(?: BLOCK)?-----([\s\S]*?)(?:-----END (?:[A-Z ]+ )?PRIVATE KEY(?: BLOCK)?-----|$)/g;
   for (const block of text.matchAll(pemPayloads)) {
     for (const line of block[1].split(/\r?\n/)) {
       const payload = line.trim();
@@ -96,7 +136,7 @@ function findValues(text: string): string[] {
   }
 
   // Even an incomplete pasted PEM key is blocked pending manual redaction.
-  collect(/(-----BEGIN (?:[A-Z ]+ )?PRIVATE KEY-----)/g);
+  collect(/(-----BEGIN (?:[A-Z ]+ )?PRIVATE KEY(?: BLOCK)?-----)/g);
   return values;
 }
 
