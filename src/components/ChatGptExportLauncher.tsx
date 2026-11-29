@@ -27,6 +27,7 @@ import {
   StandardHandoffBlockedError,
   type StandardHandoffPreview,
 } from "@/lib/export/reviewed-chatgpt-handoff";
+import { reviewEffort } from "@/lib/export/review-effort";
 
 function downloadZip(files: readonly ChatGptExportFile[], variant: ObserverExportVariant = "standard") {
   const zip = createChatStoryZip(files);
@@ -64,6 +65,7 @@ export function ChatGptExportLauncher() {
   const [reviewPreview, setReviewPreview] = useState<StandardHandoffPreview | null>(null);
   const [reviewedFileNames, setReviewedFileNames] = useState<string[]>([]);
   const [reviewFileIndex, setReviewFileIndex] = useState(0);
+  const [reviewExpanded, setReviewExpanded] = useState(false);
   const [approvalEnabled, setApprovalEnabled] = useState(false);
   const [observerVariant, setObserverVariant] = useState<ObserverExportVariant>("standard");
   const [reviewGeneration, setReviewGeneration] = useState(0);
@@ -162,6 +164,11 @@ export function ChatGptExportLauncher() {
           previewStart: "4ファイルの全文プレビューを作成",
           previewInfo: "各ファイルを開いて端末内で全文を確認し、個別に承認してください。プレビューだけではダウンロードや送信は行いません。",
           reviewThis: "このファイルの全文を確認しました",
+          fullscreen: "全画面で確認",
+          exitFullscreen: "全画面を閉じる",
+          lines: "行",
+          characters: "文字",
+          longWarning: "このファイルは長いため、全文を目で確認するのは大変です。確認しきれない場合は、範囲を「最新のメッセージ」や日付指定で狭めてから再作成してください。",
           reviewCount: "確認済みのファイル",
           authorize: "この4ファイルの内容を承認する",
           approved: "確認済みのファイルを承認しました。共有直前に同一内容であることを再検証します。",
@@ -228,6 +235,11 @@ export function ChatGptExportLauncher() {
           previewStart: "Generate local preview of 4 exact files",
           previewInfo: "Open each file, inspect its full content locally, and confirm each file. No file is transferred or downloaded by preview.",
           reviewThis: "I reviewed the entire selected file",
+          fullscreen: "Full-screen review",
+          exitFullscreen: "Exit full screen",
+          lines: "lines",
+          characters: "characters",
+          longWarning: "This file is long, so reading every line is hard. If you cannot review all of it, narrow the scope (most recent messages or a date range) and generate a new preview.",
           reviewCount: "Files confirmed",
           authorize: "Approve these 4 exact files",
           approved: "Reviewed files approved. Export rechecks the exact output before sharing.",
@@ -285,6 +297,11 @@ export function ChatGptExportLauncher() {
           previewStart: "產生 4 份完整檔案的本機預覽",
           previewInfo: "逐份開啟並檢查完整內容，再分別確認。本機預覽不會下載或傳送檔案。",
           reviewThis: "我已檢查此檔案的全部內容",
+          fullscreen: "全螢幕檢查",
+          exitFullscreen: "關閉全螢幕",
+          lines: "行",
+          characters: "字",
+          longWarning: "此檔案很長，逐行檢查並不容易。若無法全部檢查，請縮小範圍（最近的訊息或日期範圍）後重新產生預覽。",
           reviewCount: "已確認檔案",
           authorize: "核准這 4 份完全一致的檔案",
           approved: "已核准檔案；正式分享前會重新產生並核對內容。",
@@ -296,6 +313,7 @@ export function ChatGptExportLauncher() {
     activeMessages, activePrivacyMappings, selectedDateMode, intendedReceiver, dashboardId, observerVariant,
   );
   const validPreview = reviewPreview?.snapshot === currentSnapshot ? reviewPreview : null;
+  const currentEffort = reviewEffort(validPreview?.files[reviewFileIndex]?.content ?? "");
   const filesReviewed = Boolean(validPreview &&
     validPreview.files.length === 4 &&
     validPreview.files.every(file => reviewedFileNames.includes(file.name)) &&
@@ -309,6 +327,7 @@ export function ChatGptExportLauncher() {
     setReviewPreview(null);
     setReviewedFileNames([]);
     setReviewFileIndex(0);
+    setReviewExpanded(false);
     setApprovalEnabled(false);
     setStatus("idle");
   }
@@ -685,6 +704,20 @@ export function ChatGptExportLauncher() {
               ) : null}
               {validPreview ? (
                 <>
+                  <div
+                    className={reviewExpanded
+                      ? "fixed inset-0 z-[80] m-0 flex flex-col gap-3 bg-white p-4 sm:p-8"
+                      : "space-y-3"}
+                    role={reviewExpanded ? "dialog" : undefined}
+                    aria-modal={reviewExpanded ? true : undefined}
+                    aria-label={reviewExpanded ? text.fullscreen : undefined}
+                    onKeyDown={event => {
+                      if (reviewExpanded && event.key === "Escape") {
+                        event.stopPropagation();
+                        setReviewExpanded(false);
+                      }
+                    }}
+                  >
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                     {validPreview.files.map((file, index) => (
                       <button key={file.name} type="button" onClick={() => setReviewFileIndex(index)}
@@ -694,13 +727,28 @@ export function ChatGptExportLauncher() {
                       </button>
                     ))}
                   </div>
-                  <label className="block text-xs font-semibold text-accent-deep">
-                    {validPreview.files[reviewFileIndex].name}
-                    <textarea aria-label="Full selected export file preview" readOnly
-                      spellCheck={false} value={validPreview.files[reviewFileIndex].content}
-                      className="mt-2 h-64 w-full resize-y rounded-lg border border-card-border bg-[#faf8fc] p-3 font-mono text-xs leading-5"
-                    />
-                  </label>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-accent-deep">
+                      {validPreview.files[reviewFileIndex].name}
+                    </span>
+                    <button type="button" onClick={() => setReviewExpanded(current => !current)}
+                      aria-pressed={reviewExpanded}
+                      className="rounded-full border border-card-border px-3 py-1 text-xs font-semibold text-accent-deep">
+                      {reviewExpanded ? text.exitFullscreen : text.fullscreen}
+                    </button>
+                  </div>
+                  <textarea aria-label="Full selected export file preview" readOnly
+                    spellCheck={false} value={validPreview.files[reviewFileIndex].content}
+                    className={`w-full rounded-lg border border-card-border bg-[#faf8fc] p-3 font-mono text-xs leading-5 ${reviewExpanded ? "min-h-0 flex-1 resize-none" : "h-64 resize-y"}`}
+                  />
+                  <p className="text-xs text-muted" aria-label="Selected file size">
+                    {currentEffort.lines.toLocaleString()} {text.lines} · {currentEffort.characters.toLocaleString()} {text.characters}
+                  </p>
+                  {currentEffort.long ? (
+                    <p className="rounded-lg bg-amber-50 p-2 text-xs leading-5 text-amber-800" role="note">
+                      {text.longWarning}
+                    </p>
+                  ) : null}
                   <label className="flex items-start gap-2 text-xs leading-5">
                     <input type="checkbox" className="mt-1"
                       checked={reviewedFileNames.includes(validPreview.files[reviewFileIndex].name)}
@@ -709,6 +757,7 @@ export function ChatGptExportLauncher() {
                     />
                     <span>{text.reviewThis}</span>
                   </label>
+                  </div>
                   <p className="text-xs text-muted">{text.reviewCount}: {reviewedFileNames.length}/4</p>
                   <button type="button" onClick={authorizeReviewedFiles}
                     disabled={!filesReviewed || !providerAcknowledged || approvalEnabled}

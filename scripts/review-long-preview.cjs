@@ -82,10 +82,32 @@ async function reviewIn(browser, label, contextOptions, source) {
     await viewer.screenshot({ path: `${shotBase}-top.png` });
     await viewer.evaluate(el => { el.scrollTop = el.scrollHeight; });
     await viewer.screenshot({ path: `${shotBase}-bottom.png` });
+    const sizeLabel = await page.getByLabel("Selected file size").innerText();
+    const longWarning = await page.getByRole("note").filter({ hasText: /This file is long/ }).count() > 0;
+    let fullScreen;
+    if (name === "chat_redacted.txt") {
+      await page.getByRole("button", { name: "Full-screen review" }).click();
+      const full = await viewer.evaluate(el => ({
+        clientHeight: el.clientHeight, scrollHeight: el.scrollHeight, viewport: window.innerHeight,
+        overlayHeight: el.closest('[role="dialog"][aria-modal="true"]')?.getBoundingClientRect().height ?? 0,
+      }));
+      await page.screenshot({ path: join(reportDir, `${label}-fullscreen.png`) });
+      await viewer.press("Escape");
+      const exited = await page.getByRole("button", { name: "Full-screen review" }).count() === 1;
+      fullScreen = {
+        viewerShareOfViewport: Number((full.clientHeight / full.viewport).toFixed(2)),
+        viewerScreensToRead: Math.ceil(full.scrollHeight / Math.max(1, full.clientHeight)),
+        escapeExits: exited,
+        coversViewport: Math.round(full.overlayHeight) === full.viewport,
+      };
+    }
     files.push({
       name,
+      sizeLabel,
+      longWarning,
+      fullScreen,
       characters: content.length,
-      lines: content.split("\n").length,
+      lines: content.split("\n").length - (content.endsWith("\n") ? 1 : 0),
       viewerScreensToRead: Math.ceil(box.scrollHeight / Math.max(1, box.clientHeight)),
       horizontalScrollInViewer: box.scrollWidth > box.clientWidth,
       markers: name.startsWith("chat_redacted") ? {
@@ -124,7 +146,15 @@ async function reviewIn(browser, label, contextOptions, source) {
       assert.equal(result.offOriginRequests, 0, `${result.label}: off-origin request attempted`);
       for (const file of result.files) {
         assert.ok(file.characters > 0, `${result.label}/${file.name}: empty preview`);
+        assert.match(file.sizeLabel, new RegExp(`^${file.lines.toLocaleString()} lines · `),
+          `${result.label}/${file.name}: size label missing or wrong`);
+        if (file.fullScreen) {
+          assert.ok(file.fullScreen.escapeExits, `${result.label}: Escape must leave full-screen review`);
+          assert.ok(file.fullScreen.coversViewport, `${result.label}: full-screen review must cover the viewport`);
+          assert.ok(file.fullScreen.viewerShareOfViewport >= 0.5, `${result.label}: full-screen viewer too small`);
+        }
         if (!file.markers) continue;
+        assert.ok(file.longWarning, `${result.label}/${file.name}: long-file warning missing`);
         assert.ok(file.markers.first && file.markers.last, `${result.label}/${file.name}: first/last message missing`);
         assert.ok(file.markers.longLineTail, `${result.label}/${file.name}: long line truncated`);
         assert.equal(file.markers.multilineTails, expected.multilineTails, `${result.label}/${file.name}: multiline messages missing`);

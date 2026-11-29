@@ -43,10 +43,21 @@ The phone-sized run is Chromium emulation, **not** a real Android device (#51).
 
 **Completeness: passed.** The previews show the whole file, not a truncated excerpt.
 
-**Usability: open issue.** The viewer is a fixed 256 px (`h-64`) box. With a long excerpt, a person has to scroll hundreds of screens per file, and the "I reviewed the entire selected file" checkbox can be ticked without scrolling at all. Reviewing all messages of a long history is technically possible but not realistic. The default last-25 scope remains the practical path. Candidate improvements still need a product decision:
+**Usability: first finding.** The viewer was a fixed 256 px (`h-64`) box. With a long excerpt, a person had to scroll hundreds of screens per file, and the "I reviewed the entire selected file" checkbox can be ticked without scrolling at all.
 
-- show lines, characters and estimated screens per file, with a warning that suggests a narrower scope;
-- a taller or full-screen review viewer;
-- enable each file's checkbox only after its viewer has been scrolled to the end. This is a weak signal, not proof of reading.
+## Follow-up on 2026-11-29: size warning and full-screen review
 
-None of these proves that a person actually read the files.
+The standard review now shows, for the selected file:
+
+- its size in lines and Unicode characters (`src/lib/export/review-effort.ts`);
+- a warning suggesting a narrower scope when the file has more than 500 lines or 40,000 characters. The default last-25 excerpt stays below this;
+- a **Full-screen review** toggle. The file tabs, viewer, size, warning and per-file checkbox fill the viewport, and Escape or "Exit full screen" returns to the dialog. Any scope, source, mapping, date or recipient change still invalidates the preview, and leaves full screen.
+
+The review script now also checks the size label, the warning on long TXT/JSONL previews, that full screen covers the whole viewport and that Escape exits it.
+
+| Viewer screens to read TXT (2,000 messages) | Desktop | Phone-sized |
+| --- | --- | --- |
+| Dialog viewer (256 px) | 511 | 719 |
+| Full-screen viewer | 195 | 259 |
+
+Full screen makes review easier, but a long history is still a lot to read, so the warning points users to a narrower scope. Still open: enabling each file's checkbox only after scrolling to the end, which is a weak signal and not proof of reading. Nothing here proves that a person actually read the files.
