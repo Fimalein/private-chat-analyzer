@@ -16,7 +16,11 @@ The export contains only what the importer turns into text. Nothing below is sca
 | Calls | type `call` with duration when present | type `call` with duration | type `call` with duration |
 | Reactions, edits, forwards, reply targets | not exported | not exported | not exported |
 
-**LINE caveat:** LINE writes its own placeholder text into the TXT export, and the app exports that text as-is. If LINE's text for a location, contact or file includes details, those details are exported and must be reviewed like any other text. This has not been verified against every LINE version or language.
+**LINE caveat:** LINE writes its own placeholder text into the TXT export, and the app exports that text as-is. If LINE's text for a location, contact or file includes details, those details are exported and must be reviewed like any other text.
+
+Research on 2026-11-29: open-source LINE TXT parsers agree on Japanese tags such as `[写真]`, `[動画]`, `[スタンプ]`, `[ファイル]`, `[ボイスメッセージ]`, `[連絡先]`, `[投票]`, `[位置情報]` and `[ノート]`, the unsent notice 「メッセージの送信を取り消しました」 and 「☎ 通話時間 m:ss」. One parser (ChatLab) matches location messages by the `[位置情報]` / `[Location]` **prefix** and also treats `[null]` lines with a Google Maps link as locations, which suggests details can follow the tag. None of the sources says it was verified against a real export, and the LINE Help Center could not be reached from this environment. **Whether details follow these tags is therefore unknown.**
+
+Because of this, the review dialog counts location-like messages (`[位置情報]`, `[位置]` or `[Location]` at the start, or a Google Maps link) and contact-like messages (`[連絡先]` or `[Contact]` at the start) in the selected scope. It asks the user to check them in the preview, and to mask them or change the scope if they are not needed (`src/lib/export/review-notices.ts`). The hint never changes or removes content. The synthetic long-history script checks that the hint shows the expected counts.
 
 The TXT header, the analysis instructions and `analysis_index.json` (`contentLimitations.unimportedDetailsShownAsPlaceholders`, `messageTypeLabelsApproximate`) tell the recipient model that placeholders mark messages without imported details and that type labels are approximate. The review dialog shows the same caveat in Japanese, English and Traditional Chinese.
 

@@ -63,6 +63,7 @@ async function reviewIn(browser, label, contextOptions, source) {
   await page.getByRole("button", { name: /Open dashboard/ }).click();
   await page.getByRole("button", { name: /Export for ChatGPT/ }).click();
   await page.getByLabel("Export message scope").selectOption("all");
+  const detailHint = await page.getByLabel("Location and contact review hint").innerText().catch(() => "");
 
   const started = Date.now();
   await page.getByRole("button", { name: /Generate local preview of 4 exact files/ }).click();
@@ -123,7 +124,7 @@ async function reviewIn(browser, label, contextOptions, source) {
     document.documentElement.scrollWidth > window.innerWidth);
   await page.screenshot({ path: join(reportDir, `${label}-review-panel.png`) });
   await context.close();
-  return { label, previewMs, pageHorizontalOverflow: pageOverflow, offOriginRequests: offOrigin, files };
+  return { label, detailHint, previewMs, pageHorizontalOverflow: pageOverflow, offOriginRequests: offOrigin, files };
 }
 
 (async () => {
@@ -133,6 +134,8 @@ async function reviewIn(browser, label, contextOptions, source) {
   const expected = {
     multilineTails: count(text, MARKERS.multilineTail),
     checkpoints: count(text, MARKERS.checkpoint),
+    locationLike: count(text, "\t[位置情報]"),
+    contactLike: count(text, "\t[連絡先]"),
   };
   const browser = await chromium.launch({ headless: true });
   try {
@@ -144,6 +147,10 @@ async function reviewIn(browser, label, contextOptions, source) {
     await writeFile(join(reportDir, "report.json"), JSON.stringify(report, null, 2));
     for (const result of results) {
       assert.equal(result.offOriginRequests, 0, `${result.label}: off-origin request attempted`);
+      if (expected.locationLike + expected.contactLike > 0) {
+        assert.match(result.detailHint, new RegExp(`${expected.locationLike} location-like and ${expected.contactLike} contact-like`),
+          `${result.label}: location/contact review hint missing or wrong`);
+      }
       for (const file of result.files) {
         assert.ok(file.characters > 0, `${result.label}/${file.name}: empty preview`);
         assert.match(file.sizeLabel, new RegExp(`^${file.lines.toLocaleString()} lines · `),

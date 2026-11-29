@@ -28,6 +28,7 @@ import {
   type StandardHandoffPreview,
 } from "@/lib/export/reviewed-chatgpt-handoff";
 import { reviewEffort } from "@/lib/export/review-effort";
+import { detailReviewHints } from "@/lib/export/review-notices";
 
 function downloadZip(files: readonly ChatGptExportFile[], variant: ObserverExportVariant = "standard") {
   const zip = createChatStoryZip(files);
@@ -89,6 +90,7 @@ export function ChatGptExportLauncher() {
     [selectedMessages, activePrivacyMappings],
   );
   const audit = useMemo(() => auditPreparedExport(prepared), [prepared]);
+  const detailHints = useMemo(() => detailReviewHints(prepared), [prepared]);
   const secretAudit = useMemo(() => {
     try { return auditUnmaskedSecrets(selectedMessages, prepared); }
     catch { return { unmasked: 1 }; } // Fail closed on oversized/uninspectable input.
@@ -152,7 +154,7 @@ export function ChatGptExportLauncher() {
           done: "共有が完了したか、ZIP保存を開始しました。ブラウザのダウンロードを確認してください。",
           error: "書き出しに失敗しました。ファイルは共有されていません。",
           caveat: "自動検出は完全な匿名化を保証しません。名前・場所・日時・会話の内容から人物が分かる場合があります。必ず目視確認してください。",
-          mediaCaveat: "画像・動画・スタンプの画像そのもの、通話音声、リンク先のプレビュー、未対応の添付ファイルは取り込み・検査していません。出力されるのは取り込めた文字列や種類・通話時間などの情報だけです。添付ファイル・連絡先・位置情報・投票などは「[File attachment: not imported]」のような置き換え表示になり、中身は含まれません。種類の表示は目安です（例：Metaのボイスメッセージは動画として表示）。", 
+          mediaCaveat: "画像・動画・スタンプの画像そのもの、通話音声、リンク先のプレビュー、未対応の添付ファイルは取り込み・検査していません。出力されるのは取り込めた文字列や種類・通話時間などの情報だけです。Telegram・Metaの添付ファイル・連絡先・位置情報・投票などは「[File attachment: not imported]」のような置き換え表示になり、中身は含まれません。LINEはトーク履歴に書かれた文字（[位置情報]、[連絡先] などのタグとその後ろの文字）をそのまま出力します。種類の表示は目安です（例：Metaのボイスメッセージは動画として表示）。", 
           providerTitle: "共有先を選択（アプリから自動送信しません）",
           providerTemporary: "ChatGPT 一時チャット",
           providerRegular: "ChatGPT 通常チャット",
@@ -165,6 +167,8 @@ export function ChatGptExportLauncher() {
           previewInfo: "各ファイルを開いて端末内で全文を確認し、個別に承認してください。プレビューだけではダウンロードや送信は行いません。",
           reviewThis: "このファイルの全文を確認しました",
           fullscreen: "全画面で確認",
+          detailHint: (location: number, contact: number) =>
+            `選択範囲に位置情報らしきメッセージが${location}件、連絡先らしきメッセージが${contact}件あります。LINEはタグ（[位置情報]、[連絡先]）のあとに地名・住所・地図URL・名前を書き出す場合があります（形式は未確認）。プレビューで確認し、不要ならマスキングするか範囲を変えてください。`,
           exitFullscreen: "全画面を閉じる",
           lines: "行",
           characters: "文字",
@@ -223,7 +227,7 @@ export function ChatGptExportLauncher() {
           error: "Export failed. Nothing was shared.",
           caveat:
             "Detection is not a guarantee of complete anonymization. Names, places, dates, and contextual clues may still need manual review.",
-          mediaCaveat: "Image/video/sticker media, call audio, rich link previews, and unsupported attachments are not imported or scanned. Only available text, placeholders, and metadata are exported. File attachments, contact cards, locations and polls appear only as placeholders such as [File attachment: not imported], without their details. Type labels are approximate (for example, Meta voice messages are labeled video).",
+          mediaCaveat: "Image/video/sticker media, call audio, rich link previews, and unsupported attachments are not imported or scanned. Only available text, placeholders, and metadata are exported. For Telegram and Meta, file attachments, contact cards, locations and polls appear only as placeholders such as [File attachment: not imported], without their details. For LINE, the text LINE wrote (tags such as [位置情報] or [連絡先] and anything after them) is exported as-is. Type labels are approximate (for example, Meta voice messages are labeled video).",
           providerTitle: "Intended recipient (the app does not send files automatically)",
           providerTemporary: "ChatGPT Temporary Chat",
           providerRegular: "ChatGPT regular chat",
@@ -236,6 +240,8 @@ export function ChatGptExportLauncher() {
           previewInfo: "Open each file, inspect its full content locally, and confirm each file. No file is transferred or downloaded by preview.",
           reviewThis: "I reviewed the entire selected file",
           fullscreen: "Full-screen review",
+          detailHint: (location: number, contact: number) =>
+            `The selection has ${location} location-like and ${contact} contact-like message(s). LINE may write a place name, address, map link or person name after tags such as [位置情報] / [Location] or [連絡先] / [Contact] (format not verified). Check them in the preview, and mask them or change the scope if they are not needed.`,
           exitFullscreen: "Exit full screen",
           lines: "lines",
           characters: "characters",
@@ -285,7 +291,7 @@ export function ChatGptExportLauncher() {
           done: "已完成分享或啟動 ZIP 下載，請檢查瀏覽器下載。",
           error: "匯出失敗，沒有分享任何資料。",
           caveat: "偵測不到不等於完全匿名。姓名、地點、日期與上下文線索仍可能需要人工檢查。",
-          mediaCaveat: "圖片、影片、貼圖原檔、通話音訊、連結預覽與未支援的附件均未匯入或掃描。只匯出可用的文字、占位文字與中繼資料。附件、聯絡人、位置與投票只會以 [File attachment: not imported] 等占位文字呈現，不含內容。訊息類型僅供參考（例如 Meta 語音訊息會標示為影片）。", 
+          mediaCaveat: "圖片、影片、貼圖原檔、通話音訊、連結預覽與未支援的附件均未匯入或掃描。只匯出可用的文字、占位文字與中繼資料。Telegram 與 Meta 的附件、聯絡人、位置與投票只會以 [File attachment: not imported] 等占位文字呈現，不含內容。LINE 則會原樣匯出聊天記錄中的文字（[位置情報]、[連絡先] 等標籤及其後的內容）。訊息類型僅供參考（例如 Meta 語音訊息會標示為影片）。", 
           providerTitle: "預定收件方（本工具不會自動傳送）",
           providerTemporary: "ChatGPT 臨時對話",
           providerRegular: "ChatGPT 一般對話",
@@ -298,6 +304,8 @@ export function ChatGptExportLauncher() {
           previewInfo: "逐份開啟並檢查完整內容，再分別確認。本機預覽不會下載或傳送檔案。",
           reviewThis: "我已檢查此檔案的全部內容",
           fullscreen: "全螢幕檢查",
+          detailHint: (location: number, contact: number) =>
+            `選取範圍內有 ${location} 則疑似位置資訊、${contact} 則疑似聯絡人訊息。LINE 可能在 [位置情報] / [Location] 或 [連絡先] / [Contact] 等標籤後寫出地名、地址、地圖連結或姓名（格式未經確認）。請在預覽中確認，不需要時請遮蔽或調整範圍。`,
           exitFullscreen: "關閉全螢幕",
           lines: "行",
           characters: "字",
@@ -647,6 +655,12 @@ export function ChatGptExportLauncher() {
 
             <p className="mt-3 text-[11px] leading-5 text-muted">{text.caveat}</p>
             <p className="mt-2 text-[11px] leading-5 text-muted">{text.mediaCaveat}</p>
+            {detailHints.location + detailHints.contact > 0 ? (
+              <p className="mt-2 rounded-lg bg-amber-50 p-2 text-xs leading-5 text-amber-800" role="note"
+                aria-label="Location and contact review hint">
+                {text.detailHint(detailHints.location, detailHints.contact)}
+              </p>
+            ) : null}
             <div className="mt-4 rounded-xl border border-card-border p-3 text-xs">
               <label className="block font-semibold text-accent-deep">
                 {text.providerTitle}

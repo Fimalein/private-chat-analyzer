@@ -75,6 +75,9 @@ function body(index) {
     return "とても長い一行のテスト / very long line / 很長的一行 🌊 ".repeat(400) + MARKERS.longLineTail;
   }
   if (index % 100 === 0) return `${MARKERS.checkpoint}${String(index).padStart(6, "0")} ${pick(phrases)}`;
+  // Fabricated LINE-style location/contact lines (format not verified).
+  if (index % 401 === 0) return "[位置情報] 架空駅前広場 https://maps.google.com/?q=0.0,0.0";
+  if (index % 409 === 0) return "[連絡先] 架空 太郎";
   if (index % 97 === 0) {
     return quoteTsv([
       "複数行メッセージ（架空）",
