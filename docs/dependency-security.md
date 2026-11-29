@@ -22,6 +22,12 @@ The PR branch now pins `next` and `eslint-config-next` to **16.4.3**, with the l
 
 The full audit separately reported tooling issues in `vitest` / `@vitest/mocker`, `vite`, and a transitive `zod`; these remain to be triaged by reachability and fixed versions. The production high/critical audit remains a mandatory gate, and a passing audit does **not** establish chat anonymization.
 
+## 2026-11-29 production advisory refresh
+
+`npm audit --omit=dev` reported one **moderate** finding for `next` 16.0.0–16.4.4, covering seven advisories in `use cache`/`unstable_cache`, image optimization, Edge runtime and self-hosted response forwarding (for example [GHSA-mfr8-8qww-v76h](https://github.com/advisories/GHSA-mfr8-8qww-v76h) and [GHSA-7qx7-33qx-rqx2](https://github.com/advisories/GHSA-7qx7-33qx-rqx2)). This static export does not run those server features, but the update keeps the production dependency set clean.
+
+`next` and `eslint-config-next` are now pinned to **16.4.6** (published 2026-11-09). After the update, `npm audit --omit=dev` reports 0 vulnerabilities, and the full test suite and production build pass. `npm audit fix --force` was not used.
+
 ## Residual development-only findings
 
 A full `npm audit` still reports high-severity findings through the development-only lint chain:
