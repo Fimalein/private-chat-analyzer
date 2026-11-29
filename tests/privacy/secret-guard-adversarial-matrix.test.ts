@@ -32,12 +32,12 @@ const b64 = (text: string) => btoa(text);
 
 const MATRIX: MatrixCase[] = [
   // S0-01 known credential forms
-  { id: "kv-colon-space", expect: "blocked", messages: ["password: FabricatedPw12345"] },
-  { id: "kv-pw-abbrev", expect: "blocked", messages: ["PW: FabricatedPw12345"] },
+  { id: "kv-colon-space", expect: "blocked", messages: ["password: FakeFabricatedPw12345"] },
+  { id: "kv-pw-abbrev", expect: "blocked", messages: ["PW: FakeFabricatedPw12345"] },
   { id: "kv-pin-digits", expect: "blocked", messages: ["PIN: 4821"] },
-  { id: "env-compound-name", expect: "blocked", messages: ["OPENAI_API_KEY=FabricatedValue0123456789"] },
+  { id: "env-compound-name", expect: "blocked", messages: ["OPENAI_API_KEY=FakeFabricatedValue0123456789"] },
   { id: "env-aws-secret", expect: "blocked", messages: ["aws_secret_access_key = FABRICATEDsecretValue0123456789"] },
-  { id: "yaml-api-key", expect: "blocked", messages: ["api_key: FabricatedApiKey12345"] },
+  { id: "yaml-api-key", expect: "blocked", messages: ["api_key: FakeFabricatedApiKey12345"] },
   { id: "prefix-sk-generic", expect: "blocked", messages: ["sk-FABRICATEDabcdefghijklmnop123456"] },
   { id: "prefix-sk-ant", expect: "blocked", messages: ["sk-ant-api03-FABRICATEDabcdefghijklmnop123456"] },
   { id: "prefix-google-oauth", expect: "blocked", messages: ["ya29.FABRICATEDa0AfH6SMBxxxxxxxxxxxxxxxxxxx"] },
@@ -45,27 +45,27 @@ const MATRIX: MatrixCase[] = [
   { id: "jwt", expect: "blocked", messages: ["eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJmYWtlIn0.FABRICATEDsignature123"] },
   { id: "cookie-header", expect: "blocked", messages: ["cookie: sessionid=FabSessionValue0987654321"] },
   // Japanese labels
-  { id: "jp-ha", expect: "blocked", messages: ["パスワード は FabricatedPw12345"] },
-  { id: "jp-ga", expect: "blocked", messages: ["パスワードが FabricatedPw12345 です"] },
-  { id: "jp-kagikakko", expect: "blocked", messages: ["パスワード「FabricatedPw12345」"] },
+  { id: "jp-ha", expect: "blocked", messages: ["パスワード は FakeFabricatedPw12345"] },
+  { id: "jp-ga", expect: "blocked", messages: ["パスワードが FakeFabricatedPw12345 です"] },
+  { id: "jp-kagikakko", expect: "blocked", messages: ["パスワード「FakeFabricatedPw12345」"] },
   { id: "jp-ninsho-bango", expect: "blocked", messages: ["認証番号 482913"] },
   // S0-02 URLs
-  { id: "url-userinfo", expect: "blocked", messages: ["https://fakeuser:FabricatedPw12345@example.test/path"] },
-  { id: "url-db-dsn", expect: "blocked", messages: ["postgres://fakeuser:FabricatedPw12345@db.example.test:5432/app"] },
-  { id: "url-query-key", expect: "blocked", messages: ["https://example.test/api?key=FabricatedApiKey12345"] },
+  { id: "url-userinfo", expect: "blocked", messages: ["https://fakeuser:FakeFabricatedPw12345@example.test/path"] },
+  { id: "url-db-dsn", expect: "blocked", messages: ["postgres://fakeuser:FakeFabricatedPw12345@db.example.test:5432/app"] },
+  { id: "url-query-key", expect: "blocked", messages: ["https://example.test/api?key=FakeFabricatedApiKey12345"] },
   { id: "url-query-token", expect: "blocked", messages: ["https://example.test/cb?access_token=FakeAccessToken543210"] },
   { id: "url-signed-s3", expect: "blocked", messages: ["https://example.test/f?X-Amz-Signature=abcdef0123456789FAB"] },
   { id: "url-discord-webhook", expect: "blocked", messages: ["https://discord.com/api/webhooks/123456789012345678/FABRICATEDtokenvaluexxxxxxxxxxxx"] },
   // Unicode / zero-width / encodings
   { id: "zw-in-value", expect: "blocked", messages: ["password=Fabri​catedPw12345"] },
   { id: "fullwidth-value", expect: "blocked", messages: ["password=ＦａｂｒｉｃａｔｅｄＰｗ１２３４５"] },
-  { id: "html-hex-entity", expect: "blocked", messages: ["password&#x3d;FabricatedPw12345"] },
-  { id: "base64-assignment", expect: "blocked", messages: [b64("password=FabricatedPw12345")] },
-  { id: "base64-jwt-header", expect: "blocked", messages: [b64("Authorization: Bearer FabricatedBearer0987654321")] },
+  { id: "html-hex-entity", expect: "blocked", messages: ["password&#x3d;FakeFabricatedPw12345"] },
+  { id: "base64-assignment", expect: "blocked", messages: [b64("password=FakeFabricatedPw12345")] },
+  { id: "base64-jwt-header", expect: "blocked", messages: [b64("Authorization: Bearer FakeFabricatedBearer0987654321")] },
   // JSON / JSONL nesting and escaping
-  { id: "json-nested", expect: "blocked", messages: ['{"auth":{"password":"FabricatedPw12345"}}'] },
-  { id: "json-escaped-quotes", expect: "blocked", messages: ['{\\"password\\":\\"FabricatedPw12345\\"}'] },
-  { id: "jsonl-two-records", expect: "blocked", messages: ['{"note":"hi"}\n{"refresh_token":"FabricatedRefresh0123456"}'] },
+  { id: "json-nested", expect: "blocked", messages: ['{"auth":{"password":"FakeFabricatedPw12345"}}'] },
+  { id: "json-escaped-quotes", expect: "blocked", messages: ['{\\"password\\":\\"FakeFabricatedPw12345\\"}'] },
+  { id: "jsonl-two-records", expect: "blocked", messages: ['{"note":"hi"}\n{"refresh_token":"FakeFabricatedRefresh0123456"}'] },
   // Multiline and private-key bodies
   { id: "multiline-value", expect: "blocked", messages: ["password:\nFabricatedPw12345"] },
   { id: "pem-rsa", expect: "blocked", messages: ["-----BEGIN RSA PRIVATE KEY-----\nMIIFABRICATEDkeybody0000000000\n-----END RSA PRIVATE KEY-----"] },
@@ -76,9 +76,9 @@ const MATRIX: MatrixCase[] = [
 
   // Known gaps (NOT detected today). Human review of all four files remains mandatory.
   { id: "gap-jp-nonascii-value", expect: "known_gap", messages: ["パスワード：ふぁぶりけーと"] },
-  { id: "gap-ambiguous-pass-label", expect: "known_gap", messages: ["pass: FabricatedPw12345"] },
-  { id: "gap-split-label-then-value", expect: "known_gap", messages: ["パスワード教えるね", "FabricatedPw12345"] },
-  { id: "gap-opaque-unlabeled", expect: "known_gap", messages: ["これ使って FabricatedOpaque9x8y7z6w5v"] },
+  { id: "gap-ambiguous-pass-label", expect: "known_gap", messages: ["pass: FakeFabricatedPw12345"] },
+  { id: "gap-split-label-then-value", expect: "known_gap", messages: ["パスワード教えるね", "FakeFabricatedPw12345"] },
+  { id: "gap-opaque-unlabeled", expect: "known_gap", messages: ["これ使って FakeFabricatedOpaque9x8y7z6w5v"] },
   { id: "gap-payment-card", expect: "known_gap", messages: ["4111 1111 1111 1111"] },
 
   // Ordinary conversation that must stay exportable.
@@ -132,7 +132,7 @@ describe("S0 adversarial synthetic matrix (#50)", () => {
 });
 
 describe("S0 remediation by local masking (#50)", () => {
-  const value = "FabricatedApiKey12345";
+  const value = "FakeFabricatedApiKey12345";
 
   it("exports once the full value is mapped and no file contains it", () => {
     const source = [msg(`api_key: ${value}`, 0)];
