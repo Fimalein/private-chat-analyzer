@@ -1,6 +1,7 @@
 import { attachReplyGaps, deriveReplyGaps } from "@/lib/analysis/reply-gaps";
 import type { ChatMessage } from "@/lib/chat-types";
 import { neutralizeExportSpeakers, replaceSpeakerNamesInContent } from "@/lib/export/observer-speakers";
+import { MaskTermSurvivedError, survivingMaskTerms } from "@/lib/privacy/mask-terms";
 import { swapObserverSpeakerLabels } from "@/lib/export/observer-fairness-eval";
 import { OBSERVER_COMPARISON_INSTRUCTIONS } from "@/lib/export/observer-comparison";
 import { OBSERVER_ANALYSIS_INSTRUCTIONS } from "@/lib/export/observer-instructions";
@@ -348,6 +349,9 @@ export function buildChatGptExportPack(
       }));
     }
   }
+  // User-registered mask terms must not survive in any spelling variant.
+  const survivors = survivingMaskTerms(observerMessages.map(message => message.content), mappings);
+  if (survivors.length > 0) throw new MaskTermSurvivedError(survivors);
   const index = buildAnalysisIndex(observerMessages, audit, dateMode);
 
   const files: ChatGptExportFile[] = [

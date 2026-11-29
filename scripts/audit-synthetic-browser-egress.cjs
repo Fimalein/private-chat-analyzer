@@ -15,6 +15,7 @@ const syntheticChat = [
   "9:10\tAlice\tSYNTHETIC_FIXTURE " + marker + " おはよう",
   "9:11\tBob\tSYNTHETIC_FIXTURE こんにちは",
   "9:12\tAlice\tSYNTHETIC_FIXTURE 解析テストです",
+  "9:13\tBob\tSYNTHETIC_FIXTURE 架空タロウくんと架空高校に行った",
 ].join("\n");
 
 (async () => {
@@ -79,9 +80,17 @@ const syntheticChat = [
     const saveZip = page.getByRole("button", { name: "承認済みZIPを保存（外部送信なし）" });
     assert.equal(await saveZip.isDisabled(), true, "ZIP save must be locked before review");
     await page.getByRole("checkbox", { name: /手動で共有すると選択した共有先にファイルの内容が渡ることを理解しました/ }).check();
+    // Register a suggested nickname and a typed school name as mask words.
+    await page.getByRole("button", { name: /^タロウ/ }).click();
+    await page.getByLabel("Word to mask").fill("架空高校");
+    await page.getByLabel("Mask word type").selectOption("school");
+    await page.getByRole("button", { name: "追加", exact: true }).click();
     await page.getByRole("button", { name: "4ファイルの全文プレビューを作成" }).click();
     const viewer = page.getByRole("textbox", { name: "Full selected export file preview" });
     await viewer.waitFor();
+    const txt = await viewer.inputValue();
+    assert.ok(txt.includes("架空NAME_1くんとSCHOOL_1に行った"), "Registered mask words must be replaced in the preview");
+    assert.ok(!txt.includes("タロウ") && !txt.includes("架空高校"), "Registered mask words must not remain");
     for (const name of ["chat_redacted.txt", "chat_redacted.jsonl", "analysis_index.json", "ChatGPT_analysis_instructions.txt"]) {
       await page.getByRole("button", { name, exact: true }).click();
       assert.ok((await viewer.inputValue()).length > 0, "Each preview must show file content");

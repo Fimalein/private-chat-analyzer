@@ -29,6 +29,13 @@ import {
 } from "@/lib/export/reviewed-chatgpt-handoff";
 import { reviewEffort } from "@/lib/export/review-effort";
 import { detailReviewHints, participantNameHints } from "@/lib/export/review-notices";
+import {
+  isMaskTermMapping,
+  maskTermMappings,
+  MaskTermSurvivedError,
+  suggestMaskCandidates,
+  type MaskTermKind,
+} from "@/lib/privacy/mask-terms";
 
 function downloadZip(files: readonly ChatGptExportFile[], variant: ObserverExportVariant = "standard") {
   const zip = createChatStoryZip(files);
@@ -52,10 +59,13 @@ function randomWeekShift() {
 }
 
 export function ChatGptExportLauncher() {
-  const { dashboards, activeId, activePrivacyMappings } = useChat();
+  const { dashboards, activeId, activePrivacyMappings, setPrivacyMappings } = useChat();
   const { locale } = useLocale();
   const [open, setOpen] = useState(false);
-  const [status, setStatus] = useState<"idle" | "working" | "done" | "error" | "too_large">(
+  const [maskInput, setMaskInput] = useState("");
+  const [maskKind, setMaskKind] = useState<MaskTermKind>("person");
+  const [survivingTerms, setSurvivingTerms] = useState<readonly string[]>([]);
+  const [status, setStatus] = useState<"idle" | "working" | "done" | "error" | "too_large" | "mask_survived">(
     "idle",
   );
   const [dateModeKind, setDateModeKind] = useState<
@@ -98,6 +108,18 @@ export function ChatGptExportLauncher() {
 
   const detailHints = useMemo(() => detailReviewHints(prepared), [prepared]);
   const nameHints = useMemo(() => participantNameHints(prepared), [prepared]);
+  // Candidates only while the dialog is open, from the latest 3,000 selected messages.
+  const maskCandidates = useMemo(
+    () => open ? suggestMaskCandidates(prepared.slice(-3000), activePrivacyMappings) : [],
+    [open, prepared, activePrivacyMappings],
+  );
+  const maskGroups = useMemo(() => {
+    const groups = new Map<string, string>();
+    for (const mapping of activePrivacyMappings) {
+      if (isMaskTermMapping(mapping) && !groups.has(mapping.replacement)) groups.set(mapping.replacement, mapping.source);
+    }
+    return [...groups.entries()].map(([replacement, source]) => ({ replacement, source }));
+  }, [activePrivacyMappings]);
   // The approval snapshot serializes the whole imported transcript. Compute it
   // only when its inputs change, not on every click (large histories lag).
   const dashboardId = useMemo(
@@ -186,6 +208,14 @@ export function ChatGptExportLauncher() {
             (partial > 0 ? `名前の一部（名字・名前だけなど）が残っているメッセージが${partial}件あります。` : "") +
             "あだ名や呼び方は検出できないので、プレビューで確認してください。",
           tooLarge: "選択範囲が大きすぎて、端末内で安全に検査できません（書き出しを止めました）。「最新のメッセージ」や日付指定で範囲を狭めてください。",
+          maskTitle: "マスクしたい言葉（あだ名・人の名前・場所・学校・会社など）",
+          maskInfo: "登録した言葉は4ファイルの中で NAME_1・PLACE_1 などに置き換わります。ひらがな/カタカナ・大文字/小文字の表記ゆれも一緒に登録します。登録した一覧は書き出しません。",
+          maskPlaceholder: "例：たっくん、〇〇高校",
+          maskAdd: "追加",
+          maskKinds: { person: "人の名前・あだ名", location: "場所", school: "学校", company: "会社・お店", other: "その他" },
+          maskRemove: "削除",
+          maskCandidates: "候補（〇〇さん・くん等の形から。押すと人の名前として登録）",
+          maskSurvived: (terms: string) => `登録した言葉が、別の表記（半角カナなど）で残っているため止めました：${terms}。プレビュー作成前に、その表記もそのまま登録してください。`,
           detailHint: (location: number, contact: number) =>
             `選択範囲に位置情報らしきメッセージが${location}件、連絡先らしきメッセージが${contact}件あります。LINEはタグ（[位置情報]、[連絡先]）のあとに地名・住所・地図URL・名前を書き出す場合があります（形式は未確認）。プレビューで確認し、不要ならマスキングするか範囲を変えてください。`,
           exitFullscreen: "全画面を閉じる",
@@ -264,6 +294,14 @@ export function ChatGptExportLauncher() {
             (partial > 0 ? `${partial} message(s) still contain part of a name (for example a first name alone). ` : "") +
             "Nicknames are not detected, so check the preview.",
           tooLarge: "The selection is too large to inspect safely on this device, so export was stopped. Narrow the scope (most recent messages or a date range).",
+          maskTitle: "Words to mask (nicknames, names, places, schools, companies)",
+          maskInfo: "Registered words become NAME_1, PLACE_1 and so on in all four files. Kana and letter-case variants are registered too. The list itself is never exported.",
+          maskPlaceholder: "e.g. a nickname or a school",
+          maskAdd: "Add",
+          maskKinds: { person: "Name / nickname", location: "Place", school: "School", company: "Company / shop", other: "Other" },
+          maskRemove: "Remove",
+          maskCandidates: "Suggestions (words before さん/くん etc.; tap to add as a name)",
+          maskSurvived: (terms: string) => `Stopped because a registered word survives in another spelling (for example half-width kana): ${terms}. Register that spelling as well before generating the preview.`,
           detailHint: (location: number, contact: number) =>
             `The selection has ${location} location-like and ${contact} contact-like message(s). LINE may write a place name, address, map link or person name after tags such as [位置情報] / [Location] or [連絡先] / [Contact] (format not verified). Check them in the preview, and mask them or change the scope if they are not needed.`,
           exitFullscreen: "Exit full screen",
@@ -333,6 +371,14 @@ export function ChatGptExportLauncher() {
             (partial > 0 ? `仍有 ${partial} 則訊息含有部分姓名（例如只有名字）。` : "") +
             "無法偵測暱稱，請在預覽中確認。",
           tooLarge: "選取範圍過大，無法在本機安全檢查，已停止匯出。請縮小範圍（最近的訊息或日期範圍）。",
+          maskTitle: "要遮蔽的詞（暱稱、人名、地點、學校、公司等）",
+          maskInfo: "登錄的詞會在4個檔案中替換為 NAME_1、PLACE_1 等。平假名/片假名、大小寫的變體也會一併登錄。登錄清單本身不會匯出。",
+          maskPlaceholder: "例：暱稱、學校名稱",
+          maskAdd: "新增",
+          maskKinds: { person: "人名・暱稱", location: "地點", school: "學校", company: "公司・店家", other: "其他" },
+          maskRemove: "刪除",
+          maskCandidates: "建議（從〇〇さん・くん等形式找出；點選即登錄為人名）",
+          maskSurvived: (terms: string) => `已登錄的詞以其他寫法（如半形片假名）殘留，已停止：${terms}。請在產生預覽前也登錄該寫法。`,
           detailHint: (location: number, contact: number) =>
             `選取範圍內有 ${location} 則疑似位置資訊、${contact} 則疑似聯絡人訊息。LINE 可能在 [位置情報] / [Location] 或 [連絡先] / [Contact] 等標籤後寫出地名、地址、地圖連結或姓名（格式未經確認）。請在預覽中確認，不需要時請遮蔽或調整範圍。`,
           exitFullscreen: "關閉全螢幕",
@@ -379,8 +425,30 @@ export function ChatGptExportLauncher() {
       setReviewPreview(next);
     } catch (error) {
       // Raw chats/failed matches must never be written to console or telemetry.
+      if (error instanceof MaskTermSurvivedError) {
+        setSurvivingTerms(error.terms);
+        setStatus("mask_survived");
+        return;
+      }
       setStatus(error instanceof ExportTooLargeError ? "too_large" : "error");
     }
+  }
+
+  function addMaskTerm(term: string, kind: MaskTermKind) {
+    if (!active) return;
+    const added = maskTermMappings(term, kind, activePrivacyMappings);
+    if (added.length === 0) return;
+    // Mapping changes invalidate the preview through the approval snapshot.
+    setPrivacyMappings(active.id, [...activePrivacyMappings, ...added]);
+    setMaskInput("");
+    setSurvivingTerms([]);
+    resetReview();
+  }
+
+  function removeMaskTerm(replacement: string) {
+    if (!active) return;
+    setPrivacyMappings(active.id, activePrivacyMappings.filter(mapping => mapping.replacement !== replacement));
+    resetReview();
   }
 
   function toggleFileReview(name: string, reviewed: boolean) {
@@ -740,6 +808,47 @@ export function ChatGptExportLauncher() {
               </label>
               {observerVariant !== "standard" && <p className="mt-2 leading-5 text-muted">{locale === "ja" ? "PERSON_A/Bの2人だけに対応。同じ範囲・マスキング・日時設定で両方を別々に全文確認し、同一モデルの独立したチャットに4ファイルずつ送ってください。2種類を同じチャットに送らないでください。本文中のA/Bラベルも入れ替わります。" : "Exactly PERSON_A and PERSON_B required. Keep scope, masking and dates unchanged, review each variant separately, and use separate fresh sessions of the same model. Send only that variant’s four files, not both variants. Body A/B references are swapped too."}</p>}
             </div>
+            <div className="mt-4 space-y-2 rounded-xl border border-card-border p-3 text-xs">
+              <p className="font-semibold text-accent-deep">{text.maskTitle}</p>
+              <p className="leading-5 text-muted">{text.maskInfo}</p>
+              <form className="flex flex-wrap gap-2" onSubmit={event => { event.preventDefault(); addMaskTerm(maskInput, maskKind); }}>
+                <input aria-label="Word to mask" value={maskInput} onChange={event => setMaskInput(event.target.value)}
+                  placeholder={text.maskPlaceholder} autoComplete="off" spellCheck={false}
+                  className="min-w-0 flex-1 rounded border border-card-border bg-white p-2 text-sm" />
+                <select aria-label="Mask word type" value={maskKind} onChange={event => setMaskKind(event.target.value as MaskTermKind)}
+                  className="rounded border border-card-border bg-white p-2 text-sm">
+                  {(Object.keys(text.maskKinds) as MaskTermKind[]).map(kind => (
+                    <option key={kind} value={kind}>{text.maskKinds[kind]}</option>
+                  ))}
+                </select>
+                <button type="submit" disabled={maskInput.trim().length < 2}
+                  className="rounded-full border border-accent px-3 py-2 font-semibold text-accent-deep disabled:opacity-40">{text.maskAdd}</button>
+              </form>
+              {maskGroups.length > 0 ? (
+                <ul className="flex flex-wrap gap-1.5" aria-label="Registered mask words">
+                  {maskGroups.map(group => (
+                    <li key={group.replacement} className="flex items-center gap-1 rounded-full bg-[#faf5ff] px-2 py-1">
+                      <span>{group.source}</span><span className="text-muted">→ {group.replacement}</span>
+                      <button type="button" onClick={() => removeMaskTerm(group.replacement)} aria-label={`${text.maskRemove} ${group.replacement}`}
+                        className="ml-0.5 text-muted hover:text-rose-700">×</button>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              {maskCandidates.length > 0 ? (
+                <div>
+                  <p className="text-muted">{text.maskCandidates}</p>
+                  <div className="mt-1 flex flex-wrap gap-1.5">
+                    {maskCandidates.map(candidate => (
+                      <button key={candidate.term} type="button" onClick={() => addMaskTerm(candidate.term, "person")}
+                        className="rounded-full border border-card-border bg-white px-2 py-1 hover:border-accent">
+                        {candidate.term}<span className="ml-1 tabular-nums text-muted">{candidate.count}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+            </div>
             <div className="mt-4 space-y-3 rounded-xl border border-card-border p-3">
               <p className="text-xs leading-5 text-muted">{text.previewInfo}</p>
               <button type="button" onClick={generatePreview}
@@ -747,6 +856,9 @@ export function ChatGptExportLauncher() {
                 className="rounded-full border border-accent px-4 py-2 text-sm font-semibold text-accent-deep disabled:opacity-40">
                 {text.previewStart}
               </button>
+              {status === "mask_survived" ? (
+                <p className="rounded-lg bg-amber-50 p-2 text-xs leading-5 text-amber-800" role="alert">{text.maskSurvived(survivingTerms.join("、"))}</p>
+              ) : null}
               {status === "too_large" ? (
                 <p className="rounded-lg bg-amber-50 p-2 text-xs leading-5 text-amber-800" role="alert">{text.tooLarge}</p>
               ) : null}

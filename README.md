@@ -44,6 +44,7 @@ For the exact runtime behavior, review actions, export gate, and date-anonymizat
 
 - **Browser-local import and analysis**: parsing, charts, message exploration, privacy mappings, and export preparation operate on the client side.
 - **Privacy Review**: scan supported structured PII and choose pseudonymize, redact, or keep / ignore.
+- **Mask words**: in the export dialog, register nicknames, names, places, schools or companies (with one-tap suggestions for words before さん/くん). They become `NAME_1`, `PLACE_1` and so on in all four files; kana and letter-case variants are registered together, and export stops if a registered word survives in another spelling. The list is never exported.
 - **Reviewed ChatGPT export pack**: choose a scope (last 25 messages by default), then review the exact TXT, JSONL, navigation-only analysis index and model instructions in full (full-screen view available) and approve them before a local ZIP save or device share. Remaining high-risk structured findings and recognized credentials block export, and any change to the source, mappings, scope, date mode or recipient revokes approval.
 - **Optional date anonymization**: keep exact timestamps, shift all dates by whole weeks, or export relative `DAY_0001`-style chronology.
 - **Message explorer**: search/filter/sort structured messages and inspect nearby context.
