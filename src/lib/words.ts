@@ -10,6 +10,24 @@ const MAX_MESSAGE_CHARS = 2000;
 const HTTPS_RE = /https:\/\/[^\s<>"'）】」』]+/gi;
 const EMOJI_RE = /\p{Extended_Pictographic}/gu;
 const CJK_RUN_RE = /[\u3400-\u9FFF\uF900-\uFAFF]+/g;
+// Japanese text is detected by kana; such text is segmented with the browser's
+// built-in Japanese word breaker instead of the Chinese path.
+const KANA_RE = /[\u3040-\u309F\u30A0-\u30FF\u31F0-\u31FF\uFF66-\uFF9F]/u;
+const JA_RUN_RE = /[\u3040-\u309F\u30A0-\u30FF\u31F0-\u31FF\u3400-\u9FFF\uF900-\uFAFF\u3005\u3006\u30FC]+/g;
+const HIRAGANA_ONLY_RE = /^[\u3040-\u309F\u30FC]+$/u;
+
+/** Japanese function words, fillers and LINE placeholder words. */
+const JA_STOPWORDS = new Set([
+  "だけど", "けれど", "けれども", "けども", "ください", "でしょう", "でした", "ました",
+  "ません", "ですね", "ですか", "だから", "それで", "そして", "しかし", "ところ",
+  "ような", "ように", "みたい", "という", "って", "これ", "それ", "あれ", "どれ",
+  "この", "その", "あの", "こと", "もの", "ため", "とき", "ここ", "そこ", "あそこ",
+  "なんか", "なんで", "でも", "まあ", "ちょっと", "かな", "かも", "あと", "まだ",
+  "もう", "ある", "いる", "する", "なる", "できる", "ない", "なかった", "します",
+  "して", "した", "している", "思う", "思っ", "自分", "今日", "明日", "昨日",
+  "写真", "動画", "スタンプ", "ファイル", "ボイスメッセージ", "位置情報", "連絡先",
+  "ノート", "アルバム", "通話", "通話時間", "送信", "取り消し", "メッセージ",
+]);
 const LATIN_RE = /[A-Za-z][A-Za-z'-]{1,}/g;
 
 const STOPWORDS = new Set([
@@ -192,7 +210,9 @@ function isCjk(token: string) {
 }
 
 function keepToken(token: string) {
-  if (!token || STOPWORDS.has(token)) return false;
+  if (!token || STOPWORDS.has(token) || JA_STOPWORDS.has(token)) return false;
+  // Short hiragana-only pieces are particles or verb endings (は, ね, べた…).
+  if (HIRAGANA_ONLY_RE.test(token) && token.length <= 2) return false;
   if (/^\d+$/.test(token)) return false;
   if (isCjk(token)) return token.length >= 2;
   return token.length >= 2;
@@ -218,13 +238,43 @@ function cjkTokens(run: string) {
   return grams;
 }
 
+let japaneseSegmenter: Intl.Segmenter | null | undefined;
+
+function getJapaneseSegmenter() {
+  if (japaneseSegmenter !== undefined) return japaneseSegmenter;
+  try {
+    japaneseSegmenter = new Intl.Segmenter("ja", { granularity: "word" });
+  } catch {
+    japaneseSegmenter = null;
+  }
+  return japaneseSegmenter;
+}
+
+function japaneseTokens(run: string) {
+  const segmenter = getJapaneseSegmenter();
+  if (segmenter) {
+    const parts: string[] = [];
+    for (const item of segmenter.segment(run)) {
+      if (item.isWordLike) parts.push(item.segment);
+    }
+    return parts;
+  }
+  // No Japanese segmenter: keep katakana words and kanji runs only.
+  return run.match(/[\u30A0-\u30FF]{2,}|[\u3400-\u9FFF\uF900-\uFAFF\u3005]{2,}/gu) ?? [];
+}
+
 export function tokenizeText(text: string) {
-  const cleaned = text
+  const japanese = KANA_RE.test(text);
+  const cleaned = (japanese ? text.normalize("NFKC") : text)
     .replace(HTTPS_RE, " ")
     .replace(EMOJI_RE, " ");
   const tokens: string[] = [];
   for (const match of cleaned.matchAll(LATIN_RE)) {
     tokens.push(match[0].toLowerCase());
+  }
+  if (japanese) {
+    for (const match of cleaned.matchAll(JA_RUN_RE)) tokens.push(...japaneseTokens(match[0]));
+    return tokens;
   }
   for (const match of cleaned.matchAll(CJK_RUN_RE)) {
     tokens.push(...cjkTokens(match[0]));
