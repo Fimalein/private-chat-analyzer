@@ -19,6 +19,7 @@ Scope: `src/lib/privacy/secret-guard.ts`, exercised end-to-end through the stand
 | S0-01 key/value credentials | `kv-colon-space`, `kv-pw-abbrev`, `kv-pin-digits`, `env-compound-name`, `env-aws-secret`, `yaml-api-key`, `cookie-header` |
 | S0-01 known token prefixes | `prefix-sk-generic`, `prefix-sk-ant`, `prefix-google-oauth`, `prefix-npm`, `jwt` |
 | S0-01 Japanese labels | `jp-ha`, `jp-ga`, `jp-kagikakko`, `jp-ninsho-bango` |
+| S0-01 English phrasing (credential-looking values only: a digit, mixed case or a symbol) | `en-pass-label`, `en-password-is`, `en-password-space`, `en-password-dash`, `en-pin-is`, `en-code-is`, `en-otp-space` |
 | S0-02 URLs / authenticated share URLs | `url-userinfo`, `url-db-dsn`, `url-query-key`, `url-query-token`, `url-signed-s3`, `url-discord-webhook` |
 | S0-02 Unicode / encodings | `zw-in-value`, `fullwidth-value`, `html-hex-entity`, `base64-assignment`, `base64-jwt-header` |
 | S0-02 JSON / JSONL | `json-nested`, `json-escaped-quotes`, `jsonl-two-records` |
@@ -32,7 +33,8 @@ Remediation: mapping the **full** value (for example to `[REDACTED_CREDENTIAL]`)
 | Case ID | Why it is missed | Mitigation today |
 | --- | --- | --- |
 | `gap-jp-nonascii-value` | Japanese-label rule only accepts ASCII-like values, to avoid treating prose as a secret. | Manual review / mask. |
-| `gap-ambiguous-pass-label` | `pass:` is too ambiguous (boarding pass, season pass). | Manual review / mask. |
+| `gap-login-pair` | `login: user / pass` has no credential label next to the value. | Manual review / mask. |
+| `gap-quoted-with-space` | A quoted value with a space is cut at the space; here only 3 characters remain, below the 4-character minimum. | Manual review / mask. |
 | `gap-split-label-then-value` | A label in one message and the value in the next are scanned separately. | Manual review / mask. |
 | `gap-opaque-unlabeled` | A random-looking string with no label and no known prefix cannot be told apart from ordinary text. | Manual review / mask. |
 | `gap-payment-card` | Payment card numbers are not in the S0 list in `masking-spec-v1.md`; no Luhn check exists. | Manual review; candidate for a separate PII rule. |
@@ -41,7 +43,7 @@ Other unsupported forms: credentials inside images, stickers or attachments (not
 
 ## Allowed (false-positive checks)
 
-`fp-jp-change-howto`, `fp-jp-forgot`, `fp-jp-code-missing`, `fp-en-prose`, `fp-pin-word`, `fp-short-code-query`, `fp-plain-url`, `fp-clock-time`: ordinary talk about passwords, codes, PINs, URLs and times must still export.
+`fp-jp-change-howto`, `fp-jp-forgot`, `fp-jp-code-missing`, `fp-en-prose`, `fp-pin-word`, `fp-short-code-query`, `fp-plain-url`, `fp-clock-time`, `fp-en-password-weak`, `fp-en-code-ready`, `fp-en-pass-exam`, `fp-en-pin-word`: ordinary talk about passwords, codes, PINs, URLs and times must still export.
 
 ## Known false positives (fail-closed)
 
@@ -50,6 +52,7 @@ These block although they may be harmless. The user must mask or reword the valu
 - Japanese label plus ASCII word, for example `パスワードはiPhoneに保存してる`.
 - Short generic key/value text such as `token: thanks`.
 - Compound config-style keys, for example `secret_santa: Bobby`.
+- English phrasing with a credential-looking value, for example `boarding pass: Gate12` or `the code is 2026`.
 
 Incidental block: a message ending in `password=` followed by another message is currently blocked only because the serialized TXT puts the next record header after it. This is not a designed cross-message guarantee and must not be relied on.
 
@@ -57,3 +60,7 @@ Incidental block: a message ending in `password=` followed by another message is
 
 - Decoding is bounded: 3 rounds of HTML/Unicode-escape/percent/JSON-backslash decoding, plus up to 256 printable-UTF-8 base64 runs (16–4096 chars) per text.
 - Inputs above 8,000,000 characters fail closed.
+
+## Update on 2026-11-29 (independent review)
+
+An independent review found that English phrasing such as `my password is X`, `password X`, `PIN is 4821`, `the code is 482913`, `otp 482913` and `wifi pass: X` was not detected, unlike the Japanese equivalents. These now block when the value looks like a credential (it contains a digit, mixed case or a symbol). Label-only prose such as `my password is weak` still exports. `pass:` moved from known gaps to blocked.

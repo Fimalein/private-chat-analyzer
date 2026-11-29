@@ -1,6 +1,6 @@
 import { attachReplyGaps, deriveReplyGaps } from "@/lib/analysis/reply-gaps";
 import type { ChatMessage } from "@/lib/chat-types";
-import { neutralizeExportSpeakers } from "@/lib/export/observer-speakers";
+import { neutralizeExportSpeakers, replaceSpeakerNamesInContent } from "@/lib/export/observer-speakers";
 import { swapObserverSpeakerLabels } from "@/lib/export/observer-fairness-eval";
 import { OBSERVER_COMPARISON_INSTRUCTIONS } from "@/lib/export/observer-comparison";
 import { OBSERVER_ANALYSIS_INSTRUCTIONS } from "@/lib/export/observer-instructions";
@@ -333,7 +333,7 @@ export function buildChatGptExportPack(
 
   const variant = options.observerVariant ?? "standard";
   if (!["standard", "original", "swapped"].includes(variant)) throw new Error("INVALID_OBSERVER_VARIANT");
-  let observerMessages = neutralizeExportSpeakers(messages);
+  let observerMessages = replaceSpeakerNamesInContent(messages, neutralizeExportSpeakers(messages));
   if (variant !== "standard") {
     const speakers = new Set(observerMessages.map(m => m.senderName));
     if (speakers.size !== 2 || !speakers.has("PERSON_A") || !speakers.has("PERSON_B")) {

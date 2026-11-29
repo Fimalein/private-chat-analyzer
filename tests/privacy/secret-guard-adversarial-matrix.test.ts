@@ -76,7 +76,15 @@ const MATRIX: MatrixCase[] = [
 
   // Known gaps (NOT detected today). Human review of all four files remains mandatory.
   { id: "gap-jp-nonascii-value", expect: "known_gap", messages: ["パスワード：ふぁぶりけーと"] },
-  { id: "gap-ambiguous-pass-label", expect: "known_gap", messages: ["pass: FakeFabricatedPw12345"] },
+  { id: "en-pass-label", expect: "blocked", messages: ["wifi pass: FakeFabricatedPw12345"] },
+  { id: "en-password-is", expect: "blocked", messages: ["my password is FakeZq9XYZ"] },
+  { id: "en-password-space", expect: "blocked", messages: ["password fakehunter2"] },
+  { id: "en-password-dash", expect: "blocked", messages: ["password - FakeZq9XYZ"] },
+  { id: "en-pin-is", expect: "blocked", messages: ["PIN is 4821"] },
+  { id: "en-code-is", expect: "blocked", messages: ["the code is 482913"] },
+  { id: "en-otp-space", expect: "blocked", messages: ["otp 482913"] },
+  { id: "gap-login-pair", expect: "known_gap", messages: ["login: fakeuser / fakepass"] },
+  { id: "gap-quoted-with-space", expect: "known_gap", messages: ["password: 'Zq9 fake'"] },
   { id: "gap-split-label-then-value", expect: "known_gap", messages: ["パスワード教えるね", "FakeFabricatedPw12345"] },
   { id: "gap-opaque-unlabeled", expect: "known_gap", messages: ["これ使って FakeFabricatedOpaque9x8y7z6w5v"] },
   { id: "gap-payment-card", expect: "known_gap", messages: ["4111 1111 1111 1111"] },
@@ -90,6 +98,10 @@ const MATRIX: MatrixCase[] = [
   { id: "fp-short-code-query", expect: "allowed", messages: ["https://example.test/?code=1234"] },
   { id: "fp-plain-url", expect: "allowed", messages: ["https://www.example.test/news/2026/11/29/article"] },
   { id: "fp-clock-time", expect: "allowed", messages: ["時間: 12:30 了解"] },
+  { id: "fp-en-password-weak", expect: "allowed", messages: ["my password is weak, I should change it"] },
+  { id: "fp-en-code-ready", expect: "allowed", messages: ["the code is ready for review"] },
+  { id: "fp-en-pass-exam", expect: "allowed", messages: ["I will pass the exam"] },
+  { id: "fp-en-pin-word", expect: "allowed", messages: ["the pin is broken again"] },
 ];
 
 function exportOutcome(messages: string[]): "blocked" | "exported" {

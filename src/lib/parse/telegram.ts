@@ -54,10 +54,8 @@ export function parseTelegramChat(text: string): ParsedChat {
   }
 
   if (participants.size !== 2) {
-    console.error(
-      "[Telegram parser] expected exactly two participants",
-      [...participants.keys()],
-    );
+    // Log a count only: participant names are private chat data.
+    console.error("[Telegram parser] expected exactly two participants; found", participants.size);
     throw new Error("NOT_TWO_USERS");
   }
 

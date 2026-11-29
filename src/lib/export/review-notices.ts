@@ -27,3 +27,35 @@ export function detailReviewHints(messages: readonly ChatMessage[]): DetailRevie
   }
   return { location, contact };
 }
+
+const NAME_PART_SPLIT = /[\s　・･._\-/|]+/u;
+
+/**
+ * Participant-name hints for the selected, mapped messages. Exact display
+ * names are replaced with PERSON_* aliases in the export; this counts messages
+ * that still contain a *part* of a display name (for example a given name
+ * written alone). Nicknames and names without separators are not detected.
+ */
+export function participantNameHints(messages: readonly ChatMessage[]): {
+  fullNameMessages: number;
+  partialNameMessages: number;
+} {
+  const names = [...new Set(messages.flatMap(m => [m.senderName.trim(), m.senderId.trim()]))]
+    .filter(name => [...name].length >= 2 && !/^PERSON_[A-Z0-9]+$/.test(name));
+  if (names.length === 0) return { fullNameMessages: 0, partialNameMessages: 0 };
+  const escape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const full = new RegExp(names.sort((a, b) => b.length - a.length).map(escape).join("|"), "u");
+  const fullGlobal = new RegExp(full.source, "gu");
+  const parts = [...new Set(names.flatMap(name => name.split(NAME_PART_SPLIT)))]
+    .filter(part => [...part].length >= 2 && !names.includes(part));
+  const partial = parts.length
+    ? new RegExp(parts.sort((a, b) => b.length - a.length).map(escape).join("|"), "iu")
+    : null;
+  let fullNameMessages = 0;
+  let partialNameMessages = 0;
+  for (const message of messages) {
+    if (full.test(message.content)) fullNameMessages++;
+    if (partial?.test(message.content.replace(fullGlobal, " "))) partialNameMessages++;
+  }
+  return { fullNameMessages, partialNameMessages };
+}

@@ -28,7 +28,7 @@ import {
   type StandardHandoffPreview,
 } from "@/lib/export/reviewed-chatgpt-handoff";
 import { reviewEffort } from "@/lib/export/review-effort";
-import { detailReviewHints } from "@/lib/export/review-notices";
+import { detailReviewHints, participantNameHints } from "@/lib/export/review-notices";
 
 function downloadZip(files: readonly ChatGptExportFile[], variant: ObserverExportVariant = "standard") {
   const zip = createChatStoryZip(files);
@@ -43,11 +43,12 @@ function downloadZip(files: readonly ChatGptExportFile[], variant: ObserverExpor
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+/** Random non-zero shift of up to ±520 weeks; sign and size are drawn separately. */
 function randomWeekShift() {
-  const values = new Uint32Array(1);
+  const values = new Uint32Array(2);
   window.crypto.getRandomValues(values);
-  const magnitude = (values[0] % 260) + 1;
-  return values[0] % 2 === 0 ? magnitude : -magnitude;
+  const magnitude = (values[0] % 520) + 1;
+  return values[1] % 2 === 0 ? magnitude : -magnitude;
 }
 
 export function ChatGptExportLauncher() {
@@ -96,6 +97,7 @@ export function ChatGptExportLauncher() {
   }, [selectedMessages, prepared]);
 
   const detailHints = useMemo(() => detailReviewHints(prepared), [prepared]);
+  const nameHints = useMemo(() => participantNameHints(prepared), [prepared]);
   // The approval snapshot serializes the whole imported transcript. Compute it
   // only when its inputs change, not on every click (large histories lag).
   const dashboardId = useMemo(
@@ -152,7 +154,7 @@ export function ChatGptExportLauncher() {
           exactTitle: "元の日時を維持",
           exactBody: "時系列の精度を保てますが、実際の日付が書き出されます。",
           shiftTitle: "週単位で日付を移動",
-          shiftBody: "すべての日時を同じ週数だけ移動します。順序・曜日・経過時間を保ち、移動量自体は出力しません。",
+          shiftBody: "すべての日時を同じ週数だけ移動します。順序・曜日・経過時間を保ち、移動量自体は出力しません。移動量はランダムに選ばれますが、実際の日付が1つ分かると移動量も分かります。",
           relativeTitle: "相対日付と時刻",
           relativeBody: "日付を DAY_0001、DAY_0002 などに置き換えます。時刻と時間間隔は保持します。",
           weeks: "移動する週数",
@@ -179,6 +181,10 @@ export function ChatGptExportLauncher() {
           previewInfo: "各ファイルを開いて端末内で全文を確認し、個別に承認してください。プレビューだけではダウンロードや送信は行いません。",
           reviewThis: "このファイルの全文を確認しました",
           fullscreen: "全画面で確認",
+          nameHint: (full: number, partial: number) =>
+            `本文中の参加者の表示名（${full}件のメッセージ）は、送信者と同じ PERSON_A / PERSON_B に置き換えて書き出します。` +
+            (partial > 0 ? `名前の一部（名字・名前だけなど）が残っているメッセージが${partial}件あります。` : "") +
+            "あだ名や呼び方は検出できないので、プレビューで確認してください。",
           tooLarge: "選択範囲が大きすぎて、端末内で安全に検査できません（書き出しを止めました）。「最新のメッセージ」や日付指定で範囲を狭めてください。",
           detailHint: (location: number, contact: number) =>
             `選択範囲に位置情報らしきメッセージが${location}件、連絡先らしきメッセージが${contact}件あります。LINEはタグ（[位置情報]、[連絡先]）のあとに地名・住所・地図URL・名前を書き出す場合があります（形式は未確認）。プレビューで確認し、不要ならマスキングするか範囲を変えてください。`,
@@ -223,7 +229,7 @@ export function ChatGptExportLauncher() {
             "Preserves original calendar dates for precise chronology; select explicitly when necessary.",
           shiftTitle: "Shift by whole weeks",
           shiftBody:
-            "Moves every timestamp by the same whole-week offset. Ordering, weekdays, and intervals are preserved. The offset itself is not exported.",
+            "Moves every timestamp by the same whole-week offset. Ordering, weekdays, and intervals are preserved. The offset itself is not exported. It is chosen at random, but one known real date reveals it.",
           relativeTitle: "Relative day + local clock",
           relativeBody:
             "Replaces calendar dates with DAY_0001, DAY_0002, and so on while keeping local clock time and elapsed durations.",
@@ -253,6 +259,10 @@ export function ChatGptExportLauncher() {
           previewInfo: "Open each file, inspect its full content locally, and confirm each file. No file is transferred or downloaded by preview.",
           reviewThis: "I reviewed the entire selected file",
           fullscreen: "Full-screen review",
+          nameHint: (full: number, partial: number) =>
+            `Participant display names in message text (${full} message(s)) are exported as the same PERSON_A / PERSON_B labels as the speakers. ` +
+            (partial > 0 ? `${partial} message(s) still contain part of a name (for example a first name alone). ` : "") +
+            "Nicknames are not detected, so check the preview.",
           tooLarge: "The selection is too large to inspect safely on this device, so export was stopped. Narrow the scope (most recent messages or a date range).",
           detailHint: (location: number, contact: number) =>
             `The selection has ${location} location-like and ${contact} contact-like message(s). LINE may write a place name, address, map link or person name after tags such as [位置情報] / [Location] or [連絡先] / [Contact] (format not verified). Check them in the preview, and mask them or change the scope if they are not needed.`,
@@ -291,7 +301,7 @@ export function ChatGptExportLauncher() {
           exactTitle: "保留精確時間",
           exactBody: "保留原始日期以便精確分析時間順序；只有明確選擇此模式才會使用。",
           shiftTitle: "整週平移",
-          shiftBody: "所有時間套用相同的整週位移；順序、星期與時間間隔保持不變，位移量不會寫入匯出檔。",
+          shiftBody: "所有時間套用相同的整週位移；順序、星期與時間間隔保持不變，位移量不會寫入匯出檔。位移量為隨機選擇，但只要知道一個真實日期就能推算出位移量。",
           relativeTitle: "相對日 + 本地時間",
           relativeBody: "將日曆日期替換為 DAY_0001、DAY_0002…，保留本地時鐘與經過時間。",
           weeks: "週數位移",
@@ -318,6 +328,10 @@ export function ChatGptExportLauncher() {
           previewInfo: "逐份開啟並檢查完整內容，再分別確認。本機預覽不會下載或傳送檔案。",
           reviewThis: "我已檢查此檔案的全部內容",
           fullscreen: "全螢幕檢查",
+          nameHint: (full: number, partial: number) =>
+            `訊息內文中的參與者顯示名稱（${full} 則）會以與發送者相同的 PERSON_A / PERSON_B 匯出。` +
+            (partial > 0 ? `仍有 ${partial} 則訊息含有部分姓名（例如只有名字）。` : "") +
+            "無法偵測暱稱，請在預覽中確認。",
           tooLarge: "選取範圍過大，無法在本機安全檢查，已停止匯出。請縮小範圍（最近的訊息或日期範圍）。",
           detailHint: (location: number, contact: number) =>
             `選取範圍內有 ${location} 則疑似位置資訊、${contact} 則疑似聯絡人訊息。LINE 可能在 [位置情報] / [Location] 或 [連絡先] / [Contact] 等標籤後寫出地名、地址、地圖連結或姓名（格式未經確認）。請在預覽中確認，不需要時請遮蔽或調整範圍。`,
@@ -602,6 +616,8 @@ export function ChatGptExportLauncher() {
                         checked={dateModeKind === mode}
                         onChange={() => {
                           setDateModeKind(mode);
+                          // A fixed default offset is public knowledge; start from a random one.
+                          if (mode === "shift_weeks") setWeekShift(randomWeekShift());
                           resetReview();
                         }}
                         className="mt-1"
@@ -667,6 +683,12 @@ export function ChatGptExportLauncher() {
 
             <p className="mt-3 text-[11px] leading-5 text-muted">{text.caveat}</p>
             <p className="mt-2 text-[11px] leading-5 text-muted">{text.mediaCaveat}</p>
+            {nameHints.fullNameMessages + nameHints.partialNameMessages > 0 ? (
+              <p className="mt-2 rounded-lg bg-amber-50 p-2 text-xs leading-5 text-amber-800" role="note"
+                aria-label="Participant name review hint">
+                {text.nameHint(nameHints.fullNameMessages, nameHints.partialNameMessages)}
+              </p>
+            ) : null}
             {detailHints.location + detailHints.contact > 0 ? (
               <p className="mt-2 rounded-lg bg-amber-50 p-2 text-xs leading-5 text-amber-800" role="note"
                 aria-label="Location and contact review hint">

@@ -124,6 +124,21 @@ function findValues(text: string): string[] {
   // still inspect unrecognized or non-ASCII credentials manually.
   collect(/(?:パスワード|暗証番号|認証(?:コード|番号)|確認(?:コード|番号)|ワンタイム(?:パスワード|コード)|PINコード|パスコード|APIキー|シークレットキー)(?:[ \t]*(?:[:：=]|は|が)[ \t]*["'「『]?|[ \t]*[「『"']|[ \t]+)([A-Za-z0-9_@.\\/+=!?#$%-]{4,})/gi);
 
+  // Natural English phrasing ("my password is X", "PIN 4821", "wifi pass: X").
+  // Only credential-looking values (a digit, mixed case or a symbol) count, so
+  // prose such as "my password is weak" or "the code is ready" stays allowed.
+  const credentialLike = (value: string) =>
+    /\d/.test(value) || (/[a-z]/.test(value) && /[A-Z]/.test(value)) || /[^A-Za-z0-9]/.test(value);
+  const collectCredentialLike = (regex: RegExp) => {
+    for (const match of text.matchAll(regex)) {
+      const value = match[1]?.replace(/[.,!?;:)\]}>]+$/u, "");
+      if (value && value.length >= 4 && credentialLike(value) && !VALUE_PLACEHOLDER.test(value)) values.push(value);
+    }
+  };
+  collectCredentialLike(/(?<![A-Za-z0-9])(?:password|passwd|pwd|passcode|passphrase)(?![A-Za-z0-9])(?:\s+(?:is|was)\s+|[ \t]*[-\u2013:=][ \t]*|[ \t]+)["'\u201c]?([^\s"'\u201d]{4,})/gi);
+  collectCredentialLike(/(?<![A-Za-z0-9?&])(?:pass|code|pin|otp)(?![A-Za-z0-9])(?:\s+(?:is|was)\s+|[ \t]*[-\u2013:=][ \t]*)["'\u201c]?([^\s"'\u201d]{4,})/gi);
+  collect(/(?<![A-Za-z0-9])(?:pin|otp)[ \t]+(\d{4,8})(?!\d)/gi);
+
   // Standalone API/authorization headers and credentials in natural language.
   collect(/\b(?:Bearer|Basic)\s+([a-z0-9._~+\/=-]{8,})\b/gi);
   collect(/(?:^|[\r\n])(?:Cookie|Set-Cookie|Authorization)\s*:\s*([^\r\n]+)/gim);

@@ -80,10 +80,8 @@ export function parseLineChat(text: string): ParsedChat {
     !participants.includes(usernameB) ||
     !usernameA
   ) {
-    console.error(
-      "[LINE parser] expected exactly two participants",
-      participants,
-    );
+    // Log a count only: participant names are private chat data.
+    console.error("[LINE parser] expected exactly two participants; found", participants.length);
     throw new Error("PARSE_FAILED");
   }
 

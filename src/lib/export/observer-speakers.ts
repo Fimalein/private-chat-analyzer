@@ -64,3 +64,48 @@ export function neutralizeExportSpeakers(
     return { ...message, senderId: alias, senderName: alias };
   });
 }
+
+const MIN_REPLACED_NAME_LENGTH = 2;
+
+function escapeRegExp(value: string) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function codePointLength(value: string) {
+  return [...value].length;
+}
+
+/**
+ * Replace exact participant display names/IDs that appear in message text
+ * with the same role-neutral alias used for that speaker. `prepared` and
+ * `neutralized` must be the same messages in the same order (before and after
+ * neutralizeExportSpeakers). Single-character names are left alone because
+ * replacing them would corrupt ordinary text; nicknames and partial names are
+ * not detected here and still need human review.
+ */
+export function replaceSpeakerNamesInContent(
+  prepared: readonly ChatMessage[],
+  neutralized: readonly ChatMessage[],
+): ChatMessage[] {
+  if (prepared.length !== neutralized.length) throw new Error("SPEAKER_NAME_REPLACEMENT_MISMATCH");
+  const aliasByName = new Map<string, string>();
+  prepared.forEach((message, index) => {
+    const alias = neutralized[index].senderName;
+    for (const raw of [message.senderName, message.senderId]) {
+      const name = raw.trim();
+      if (name && name !== alias && codePointLength(name) >= MIN_REPLACED_NAME_LENGTH && !aliasByName.has(name)) {
+        aliasByName.set(name, alias);
+      }
+    }
+  });
+  if (aliasByName.size === 0) return [...neutralized];
+  // One pass, longest name first, so an inserted alias is never rescanned.
+  const pattern = new RegExp(
+    [...aliasByName.keys()].sort((a, b) => b.length - a.length).map(escapeRegExp).join("|"),
+    "gu",
+  );
+  return neutralized.map(message => {
+    const content = message.content.replace(pattern, name => aliasByName.get(name) ?? name);
+    return content === message.content ? message : { ...message, content };
+  });
+}
