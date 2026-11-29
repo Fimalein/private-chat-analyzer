@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ChatMessage } from "@/lib/chat-types";
-import { auditUnmaskedSecrets, assertNoExportedSecrets, SecretExportBlockedError } from "@/lib/privacy/secret-guard";
+import { auditUnmaskedSecrets, assertNoExportedSecrets, ExportTooLargeError, MAX_SCAN_CHARS, SecretExportBlockedError } from "@/lib/privacy/secret-guard";
 import { buildChatGptExportPack } from "@/lib/export/chatgpt-pack";
 import type { EntityMapping } from "@/lib/privacy/types";
 
@@ -99,6 +99,15 @@ describe("local credential export blocker (synthetic only)", () => {
     expect(auditUnmaskedSecrets(raw, incomplete).unmasked).toBeGreaterThan(0);
     expect(() => assertNoExportedSecrets(raw, incomplete, [])).toThrow(SecretExportBlockedError);
     expect(() => assertNoExportedSecrets(raw, [dummy("[REDACTED_CREDENTIAL]")], [])).not.toThrow();
+  });
+
+  it("fails closed with a distinct too-large error that still counts as a block", () => {
+    const huge = [dummy("SYNTHETIC ".repeat(Math.ceil(MAX_SCAN_CHARS / 10) + 1))];
+    let caught: unknown;
+    try { buildChatGptExportPack(huge, [], { dateMode: { mode: "relative_day" } }); } catch (error) { caught = error; }
+    expect(caught).toBeInstanceOf(ExportTooLargeError);
+    expect(caught).toBeInstanceOf(SecretExportBlockedError);
+    expect(String(caught)).toContain("EXPORT_BLOCKED_TOO_LARGE");
   });
 
   it("only reveals a constant error code, not the detected credential", () => {

@@ -93,9 +93,17 @@ async function measure(browser, fixturePath) {
   await page.getByLabel("Export message scope").selectOption("all");
   started = Date.now();
   await page.getByRole("button", { name: /Generate local preview of 4 exact files/ }).click();
-  await page.getByRole("textbox", { name: "Full selected export file preview" }).waitFor({ timeout: 300_000 });
+  const viewer = page.getByRole("textbox", { name: "Full selected export file preview" });
+  const tooLarge = page.getByRole("alert").filter({ hasText: /too large to inspect safely/ });
+  await viewer.or(tooLarge).first().waitFor({ timeout: 300_000 });
   step("allPreviewMs");
   result.allPreviewMs = Date.now() - started;
+  result.allPreviewOutcome = await tooLarge.count() > 0 ? "blocked_too_large" : "preview";
+  if (result.allPreviewOutcome !== "preview") {
+    result.offOriginRequests = offOrigin;
+    await context.close();
+    return result;
+  }
   result.heapWithAllPreviewMb = await heapMb(page);
 
   const fileTab = page.getByRole("button", { name: "chat_redacted.jsonl", exact: true });

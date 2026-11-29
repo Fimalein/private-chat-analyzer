@@ -7,7 +7,8 @@
  */
 import type { ChatMessage } from "@/lib/chat-types";
 
-const MAX_SCAN_CHARS = 8_000_000;
+/** Larger inputs cannot be inspected and fail closed with ExportTooLargeError. */
+export const MAX_SCAN_CHARS = 8_000_000;
 const ZERO_WIDTH = /[\u200b-\u200d\u2060\ufeff]/g;
 const HTML_NUMERIC = /&#(?:x([0-9a-f]{1,6})|(\d{1,7}));/gi;
 const HTML_ENTITY = /&(amp|quot|apos|lt|gt);/gi;
@@ -23,6 +24,19 @@ export class SecretExportBlockedError extends Error {
     super("EXPORT_BLOCKED_SECRET");
     this.name = "SecretExportBlockedError";
     // No matched strings are exposed through the exception.
+  }
+}
+
+/**
+ * The selection is too large to inspect safely. Still a fail-closed block
+ * (it extends SecretExportBlockedError), but the UI can tell the user to
+ * narrow the scope instead of implying that a credential was found.
+ */
+export class ExportTooLargeError extends SecretExportBlockedError {
+  constructor() {
+    super();
+    this.message = "EXPORT_BLOCKED_TOO_LARGE";
+    this.name = "ExportTooLargeError";
   }
 }
 
@@ -48,7 +62,7 @@ function base64Decodings(text: string): string[] {
 }
 
 function inspectionForms(value: string): string[] {
-  if (value.length > MAX_SCAN_CHARS) throw new SecretExportBlockedError();
+  if (value.length > MAX_SCAN_CHARS) throw new ExportTooLargeError();
   const found = new Set([value.normalize("NFKC").replace(ZERO_WIDTH, "")]);
   // Bounded decoding, NEVER a transformation of what the user sees/exports.
   for (let round = 0; round < 3; round++) {
@@ -76,7 +90,7 @@ function inspectionForms(value: string): string[] {
         }
       }
       for (const variant of variants) {
-        if (variant.length > MAX_SCAN_CHARS) throw new SecretExportBlockedError();
+        if (variant.length > MAX_SCAN_CHARS) throw new ExportTooLargeError();
         found.add(variant.normalize("NFKC").replace(ZERO_WIDTH, ""));
       }
     }

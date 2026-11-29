@@ -13,7 +13,7 @@ import {
   type ChatGptExportFile,
   type ObserverExportVariant,
 } from "@/lib/export/chatgpt-pack";
-import { auditUnmaskedSecrets, SecretExportBlockedError } from "@/lib/privacy/secret-guard";
+import { auditUnmaskedSecrets, ExportTooLargeError, SecretExportBlockedError } from "@/lib/privacy/secret-guard";
 import {
   localHandoffContextId,
   selectChatExportScope,
@@ -54,7 +54,7 @@ export function ChatGptExportLauncher() {
   const { dashboards, activeId, activePrivacyMappings } = useChat();
   const { locale } = useLocale();
   const [open, setOpen] = useState(false);
-  const [status, setStatus] = useState<"idle" | "working" | "done" | "error">(
+  const [status, setStatus] = useState<"idle" | "working" | "done" | "error" | "too_large">(
     "idle",
   );
   const [dateModeKind, setDateModeKind] = useState<
@@ -90,28 +90,40 @@ export function ChatGptExportLauncher() {
     [selectedMessages, activePrivacyMappings],
   );
   const audit = useMemo(() => auditPreparedExport(prepared), [prepared]);
-  const detailHints = useMemo(() => detailReviewHints(prepared), [prepared]);
   const secretAudit = useMemo(() => {
     try { return auditUnmaskedSecrets(selectedMessages, prepared); }
     catch { return { unmasked: 1 }; } // Fail closed on oversized/uninspectable input.
   }, [selectedMessages, prepared]);
 
+  const detailHints = useMemo(() => detailReviewHints(prepared), [prepared]);
+  // The approval snapshot serializes the whole imported transcript. Compute it
+  // only when its inputs change, not on every click (large histories lag).
+  const dashboardId = useMemo(
+    () => active ? localHandoffContextId(active.id, active.messages, exportScope) : "",
+    // exportScope is rebuilt each render from these primitive fields.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [active, scopeMode, recentCount, rangeStart, rangeEnd],
+  );
+  const selectedDateMode = useMemo<ChatGptExportDateMode>(() =>
+    dateModeKind === "shift_weeks"
+      ? { mode: "shift_weeks", weeks: weekShift }
+      : dateModeKind === "relative_day"
+        ? { mode: "relative_day" }
+        : { mode: "exact" },
+  [dateModeKind, weekShift]);
+  const currentSnapshot = useMemo(() => standardHandoffSnapshot(
+    selectedMessages, activePrivacyMappings, selectedDateMode, intendedReceiver, dashboardId, observerVariant,
+  ), [selectedMessages, activePrivacyMappings, selectedDateMode, intendedReceiver, dashboardId, observerVariant]);
+
   if (!active || active.kind === "default" || active.messages.length === 0) return null;
   const activeMessages = selectedMessages;
   const scopeValid = selectedMessages.length > 0;
-  const dashboardId = localHandoffContextId(active.id, active.messages, exportScope);
 
   const shiftValid =
     dateModeKind !== "shift_weeks" ||
     (Number.isSafeInteger(weekShift) &&
       weekShift !== 0 &&
       Math.abs(weekShift) <= 5200);
-  const selectedDateMode: ChatGptExportDateMode =
-    dateModeKind === "shift_weeks"
-      ? { mode: "shift_weeks", weeks: weekShift }
-      : dateModeKind === "relative_day"
-        ? { mode: "relative_day" }
-        : { mode: "exact" };
 
   const text =
     locale === "ja"
@@ -167,6 +179,7 @@ export function ChatGptExportLauncher() {
           previewInfo: "各ファイルを開いて端末内で全文を確認し、個別に承認してください。プレビューだけではダウンロードや送信は行いません。",
           reviewThis: "このファイルの全文を確認しました",
           fullscreen: "全画面で確認",
+          tooLarge: "選択範囲が大きすぎて、端末内で安全に検査できません（書き出しを止めました）。「最新のメッセージ」や日付指定で範囲を狭めてください。",
           detailHint: (location: number, contact: number) =>
             `選択範囲に位置情報らしきメッセージが${location}件、連絡先らしきメッセージが${contact}件あります。LINEはタグ（[位置情報]、[連絡先]）のあとに地名・住所・地図URL・名前を書き出す場合があります（形式は未確認）。プレビューで確認し、不要ならマスキングするか範囲を変えてください。`,
           exitFullscreen: "全画面を閉じる",
@@ -240,6 +253,7 @@ export function ChatGptExportLauncher() {
           previewInfo: "Open each file, inspect its full content locally, and confirm each file. No file is transferred or downloaded by preview.",
           reviewThis: "I reviewed the entire selected file",
           fullscreen: "Full-screen review",
+          tooLarge: "The selection is too large to inspect safely on this device, so export was stopped. Narrow the scope (most recent messages or a date range).",
           detailHint: (location: number, contact: number) =>
             `The selection has ${location} location-like and ${contact} contact-like message(s). LINE may write a place name, address, map link or person name after tags such as [位置情報] / [Location] or [連絡先] / [Contact] (format not verified). Check them in the preview, and mask them or change the scope if they are not needed.`,
           exitFullscreen: "Exit full screen",
@@ -304,6 +318,7 @@ export function ChatGptExportLauncher() {
           previewInfo: "逐份開啟並檢查完整內容，再分別確認。本機預覽不會下載或傳送檔案。",
           reviewThis: "我已檢查此檔案的全部內容",
           fullscreen: "全螢幕檢查",
+          tooLarge: "選取範圍過大，無法在本機安全檢查，已停止匯出。請縮小範圍（最近的訊息或日期範圍）。",
           detailHint: (location: number, contact: number) =>
             `選取範圍內有 ${location} 則疑似位置資訊、${contact} 則疑似聯絡人訊息。LINE 可能在 [位置情報] / [Location] 或 [連絡先] / [Contact] 等標籤後寫出地名、地址、地圖連結或姓名（格式未經確認）。請在預覽中確認，不需要時請遮蔽或調整範圍。`,
           exitFullscreen: "關閉全螢幕",
@@ -317,9 +332,6 @@ export function ChatGptExportLauncher() {
           previewError: "預覽／審核失敗，請再確認敏感資訊及檔案內容。",
         };
 
-  const currentSnapshot = standardHandoffSnapshot(
-    activeMessages, activePrivacyMappings, selectedDateMode, intendedReceiver, dashboardId, observerVariant,
-  );
   const validPreview = reviewPreview?.snapshot === currentSnapshot ? reviewPreview : null;
   const currentEffort = reviewEffort(validPreview?.files[reviewFileIndex]?.content ?? "");
   const filesReviewed = Boolean(validPreview &&
@@ -351,9 +363,9 @@ export function ChatGptExportLauncher() {
         activeMessages, activePrivacyMappings, selectedDateMode, intendedReceiver, dashboardId, observerVariant,
       );
       setReviewPreview(next);
-    } catch {
+    } catch (error) {
       // Raw chats/failed matches must never be written to console or telemetry.
-      setStatus("error");
+      setStatus(error instanceof ExportTooLargeError ? "too_large" : "error");
     }
   }
 
@@ -713,6 +725,9 @@ export function ChatGptExportLauncher() {
                 className="rounded-full border border-accent px-4 py-2 text-sm font-semibold text-accent-deep disabled:opacity-40">
                 {text.previewStart}
               </button>
+              {status === "too_large" ? (
+                <p className="rounded-lg bg-amber-50 p-2 text-xs leading-5 text-amber-800" role="alert">{text.tooLarge}</p>
+              ) : null}
               {reviewPreview && !validPreview ? (
                 <p className="text-xs text-rose-700">{text.stale}</p>
               ) : null}
