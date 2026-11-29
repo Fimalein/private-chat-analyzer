@@ -77,6 +77,11 @@ const fixture = [
 
   try {
     await page.goto(origin, { waitUntil: "networkidle" });
+    if (process.env.EXPECT_SYNTHETIC_PILOT === "true") {
+      const banner = page.getByTestId("synthetic-pilot-banner");
+      await banner.waitFor({ state: "visible" });
+      assert.ok((await banner.textContent()).includes("SYNTHETIC DATA ONLY"));
+    }
     await page.getByRole("button", { name: "日本語" }).click();
     await page.getByRole("heading", { name: /チャット履歴から/ }).waitFor();
     assert.equal(await page.locator("html").getAttribute("lang"), "ja",

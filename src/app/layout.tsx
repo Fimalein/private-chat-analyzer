@@ -58,6 +58,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${nunito.variable} ${notoSans.variable} ${titleFont.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col bg-background text-foreground">
+        {process.env.NEXT_PUBLIC_SYNTHETIC_PILOT === "true" && (
+          <div data-testid="synthetic-pilot-banner" role="note" className="px-3 py-2 text-center text-xs font-semibold bg-amber-100 text-amber-950">
+            試験版・架空データ専用。実際の会話を読み込まないでください。 / SYNTHETIC DATA ONLY — not a production release.
+          </div>
+        )}
         <Providers initialLocale="ja">{children}</Providers>
       </body>
     </html>

@@ -2,7 +2,21 @@
 
 2026-11-29: PR #47はDraft。303件のテストとデスクトップ・モバイルエミュレーションの監査が成功したベースコミット `4c77c96b389eb4c3313cd6d5b42ff90b6609b8cb` に手順を追加する。**これは実機試験の実施記録ではない。** 私的な実会話は試験に使用しない。個人向け試用もまず架空データで行い、実会話の扱いはプライバシーレビュー後に判断する。
 
-## 安全なローカル起動
+## ビルド済み試用ZIP（優先）
+
+PR #47 の Privacy egress audit (synthetic Chromium) が成功した場合に限り、同じ監査済み静的ビルドと2種類の合成入力を `synthetic-local-pilot` という Actions artifact にまとめる。公開Pagesへのデプロイはしない。CIログで監査・依存関係ゲートを確認してから ZIP を取得する（GitHubログインが必要、保持7日）。アプリ上部に「試験版・架空データ専用」と表示されることを確認する。
+
+PCにZIPを展開し、そのフォルダで以下を実行する。Node.js/npmは不要。Python 3 が必要。
+
+```sh
+python3 serve-synthetic-pilot.py
+# Androidからアクセスする場合に限り、信頼できるLANのPC側IPv4アドレスを明示
+python3 serve-synthetic-pilot.py --lan-ip 192.168.1.123
+```
+
+上のIPは例示。実際のPCのアドレスに置き換える。最初はPCの127.0.0.1:4173で動作を確認する。Androidでは表示されたLAN URLを開く。ファイルは `fixtures/` にあり、PCから端末へ転送する。BUILD_COMMIT.txt は実際の監査・ビルド対象のコミットを記録する。LAN HTTPではネイティブ共有が使えないことがある。公開デプロイやトンネルは不要。
+
+## 安全なローカル起動（ZIPが未生成・期限切れの場合）
 
 公開Pagesの現在のブランチ・ビルドは未確認。既存の pages-preview-setup.md と現行 pages.yml の自動デプロイ条件には差がある。PR版を使うために main を上書きしたり、公開デプロイを強行しない。
 
@@ -11,7 +25,7 @@
 ```sh
 git clone https://github.com/Fimalein/private-chat-analyzer.git private-chat-analyzer-pilot
 cd private-chat-analyzer-pilot
-git checkout --detach 4c77c96b389eb4c3313cd6d5b42ff90b6609b8cb
+git checkout --detach 221d05b8cc9ae6eea3ba8a6edf539b6791b8bca4
 npm ci
 npm run build
 # PCのLAN IPv4アドレスに置換する（loopbackではAndroidから接続できない）

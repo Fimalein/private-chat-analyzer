@@ -27,7 +27,9 @@ jobs:
         run: npm run privacy:guard
       - name: Check browser probe syntax
         run: node --check scripts/audit-browser-network.cjs
-      - name: Install app and build static output
+      - name: Install app and build synthetic pilot static output
+        env:
+          NEXT_PUBLIC_SYNTHETIC_PILOT: "true"
         run: |
           npm ci
           npm run build
@@ -41,8 +43,27 @@ jobs:
       - name: Audit the actual browser import / review / preflight
         env:
           NODE_PATH: ${{ runner.temp }}/privacy-driver/node_modules
+          EXPECT_SYNTHETIC_PILOT: "true"
         run: |
           python3 -m http.server 4173 --bind 127.0.0.1 --directory out >/tmp/chatstory-static-server.log 2>&1 &
           node scripts/audit-browser-network.cjs
       - name: Verify production dependency gate
         run: npm audit --omit=dev --audit-level=high
+      - name: Package the exact audited static pilot (no deployment)
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'feat/strict-chatgpt-sharing-preflight'
+        run: |
+          mkdir -p pilot-bundle/site pilot-bundle/fixtures
+          cp -a out/. pilot-bundle/site/
+          cp tests/fixtures/synthetic/SYNTHETIC_FIXTURE-android-30.txt pilot-bundle/fixtures/
+          cp tests/fixtures/synthetic/SYNTHETIC_FIXTURE-android-blocked.txt pilot-bundle/fixtures/
+          cp scripts/serve-synthetic-pilot.py pilot-bundle/
+          cp docs/privacy/android-local-pilot.md pilot-bundle/README.md
+          git rev-parse HEAD > pilot-bundle/BUILD_COMMIT.txt
+      - name: Upload synthetic-only local pilot ZIP
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'feat/strict-chatgpt-sharing-preflight'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: synthetic-local-pilot
+          path: pilot-bundle/
+          if-no-files-found: error
+          retention-days: 7
