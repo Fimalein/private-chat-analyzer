@@ -14,6 +14,8 @@ type MetaRawMessage = {
   photos?: unknown;
   videos?: unknown;
   audio_files?: unknown;
+  files?: unknown;
+  gifs?: unknown;
   call_duration?: unknown;
   share?: unknown;
 };
@@ -82,7 +84,11 @@ export function parseMetaChat(text: string): ParsedChat {
         timestamp: item.timestamp_ms,
         senderId: senderName,
         senderName,
-        content: type === "image" || type === "video" ? "" : rawContent,
+        content: type === "image" || type === "video" || (type === "sticker" && types.length > 1)
+          ? ""
+          : type === "system" && isUnimportedAttachment(item, part, types)
+            ? UNIMPORTED_FILE_PLACEHOLDER
+            : rawContent,
         platform: "meta",
         type,
         ...(durationMs != null ? { callDurationMs: durationMs } : {}),
@@ -140,6 +146,10 @@ function metaMessageTypes(
       { length: mediaCount(item.audio_files) },
       () => "video" as const,
     ),
+    ...Array.from({ length: mediaCount(item.gifs) }, () => "sticker" as const),
+    // Generic attachments are not imported. Keep a visible placeholder
+    // instead of silently dropping the message from analysis and export.
+    ...Array.from({ length: mediaCount(item.files) }, () => "system" as const),
   ];
   const hasText = Boolean(content) && !isSystemNotice(content);
   if (mediaTypes.length > 0) {
@@ -153,8 +163,27 @@ function mediaCount(value: unknown) {
   return Array.isArray(value) ? value.length : 0;
 }
 
+export const UNIMPORTED_FILE_PLACEHOLDER = "[File attachment: not imported]";
+
+function isUnimportedAttachment(
+  item: MetaRawMessage,
+  part: number,
+  types: readonly ParsedChat["messages"][number]["type"][],
+) {
+  const files = mediaCount(item.files);
+  return files > 0 && part >= types.length - files;
+}
+
 function messageContent(item: MetaRawMessage) {
-  return shareLink(item) || item.content || "";
+  const link = shareLink(item);
+  const content = item.content ?? "";
+  if (!link) return content;
+  // Keep text the user wrote next to a shared link. Attachment notices such as
+  // "sent 1 attachment." are replaced by the link, as before.
+  const text = decodeMetaText(content).trim();
+  if (text.includes(link)) return content;
+  if (!text || isSystemNotice(text)) return link;
+  return `${content}\n${link}`;
 }
 
 function shareLink(item: MetaRawMessage) {
