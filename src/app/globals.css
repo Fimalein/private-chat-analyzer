@@ -25,6 +25,14 @@
   --font-sans: var(--font-nunito), var(--font-noto), "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
   --font-serif: var(--font-title), "Zen Maru Gothic", "Yu Gothic",
     sans-serif;
+  /* Numbers use the rounded UI font (with tabular figures) for a soft look. */
+  --font-mono: var(--font-nunito), var(--font-noto), ui-rounded, sans-serif;
+  /* Real monospace only where exact file text is reviewed. */
+  --font-code: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.font-mono {
+  font-variant-numeric: tabular-nums;
 }
 
 html,

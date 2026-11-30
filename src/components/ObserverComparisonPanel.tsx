@@ -44,7 +44,7 @@ export function ObserverComparisonPanel({ locale, files }: {
         <label key={i} className="block">{label}
           <textarea autoComplete="off" spellCheck={false} maxLength={1000000} value={value} onChange={e => {
             setter(e.target.value); setResult(null); setError(false);
-          }} className="mt-1 h-24 w-full rounded border border-card-border p-2 font-mono" />
+          }} className="mt-1 h-24 w-full rounded border border-card-border p-2 font-code" />
         </label>
       ))}
       <button type="button" disabled={!original.trim() || !swapped.trim()} onClick={compare} className="rounded-full border border-accent px-3 py-2 disabled:opacity-40">{ja ? "比較する" : "Compare"}</button>

@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { DOCK_BUTTON } from "@/components/action-dock";
+import { BodyPortal } from "@/components/BodyPortal";
 import { useChat } from "@/components/ChatProvider";
 import { useLocale } from "@/components/LocaleProvider";
 import {
@@ -258,9 +260,13 @@ export function StrictSharePreviewLauncher() {
   return (
     <>
       <button type="button"
-        className="fixed bottom-40 right-5 z-30 rounded-full border border-sky-200 bg-sky-50 px-4 py-2 text-xs font-semibold text-sky-900 shadow-lg"
-        onClick={() => { clearApproval(); setOpen(true); }}>{copy.launch}</button>
-      {open ? (
+        aria-label={copy.launch}
+        className={`${DOCK_BUTTON} bg-white text-muted ring-1 ring-card-border hover:text-accent-deep`}
+        onClick={() => { clearApproval(); setOpen(true); }}>
+        <span aria-hidden="true">🧪</span>
+        <span aria-hidden="true" className="hidden sm:inline">{locale === "ja" ? "厳格版" : locale === "en" ? "Strict" : "嚴格版"}</span>
+      </button>
+      {open ? <BodyPortal>{(
         <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/40 p-3 sm:p-6">
           <section role="dialog" aria-modal="true" aria-label={copy.title}
             className="flex max-h-[94vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-card-border bg-white p-4 shadow-xl sm:p-5">
@@ -419,7 +425,7 @@ export function StrictSharePreviewLauncher() {
             </div>
           </section>
         </div>
-      ) : null}
+      )}</BodyPortal> : null}
     </>
   );
 }

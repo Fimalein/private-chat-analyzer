@@ -17,9 +17,7 @@ import {
   type StatCardData,
 } from "@/components/dashboard/StatCards";
 import { TimelineChart } from "@/components/dashboard/TimelineChart";
-import { ConversationFlowCard } from "@/components/dashboard/ConversationFlowCard";
-import { HighlightsCard } from "@/components/dashboard/HighlightsCard";
-import { QuestionsCard } from "@/components/dashboard/QuestionsCard";
+import { InsightsTabs } from "@/components/dashboard/InsightsTabs";
 import { WhoMorePie } from "@/components/dashboard/WhoMorePie";
 import { formatDayKey } from "@/components/dashboard/date-utils";
 import { EXPORT_IDLE_EVENT } from "@/components/dashboard/export-idle";
@@ -288,7 +286,7 @@ export function Dashboard() {
 
   return (
     <>
-    <main className="mx-auto w-full min-w-0 max-w-7xl flex-1 overflow-x-hidden px-3 py-5 sm:px-6 sm:py-8">
+    <main className="mx-auto w-full min-w-0 max-w-7xl flex-1 overflow-x-hidden px-3 pb-24 pt-5 sm:px-6 sm:pb-28 sm:pt-8">
       <div className="mb-3 sm:mb-4">
         <DashboardTabs
           dashboards={dashboards}
@@ -506,28 +504,7 @@ export function Dashboard() {
       </section>
 
       {analysis && displayBoard?.kind !== "default" ? (
-        <ConversationFlowCard
-          messages={displayBoard.messages}
-          locale={locale}
-          anonymous={anonymous}
-          usernameA={displayBoard.usernameA}
-          usernameB={displayBoard.usernameB}
-          onJumpDay={jumpToChatDay}
-        />
-      ) : null}
-
-      {analysis && displayBoard?.kind !== "default" ? (
-        <QuestionsCard
-          messages={displayBoard.messages}
-          locale={locale}
-          anonymous={anonymous}
-          usernameA={displayBoard.usernameA}
-          usernameB={displayBoard.usernameB}
-        />
-      ) : null}
-
-      {analysis && displayBoard?.kind !== "default" ? (
-        <HighlightsCard
+        <InsightsTabs
           messages={displayBoard.messages}
           locale={locale}
           anonymous={anonymous}
