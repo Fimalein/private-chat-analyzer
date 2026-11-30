@@ -1,6 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { DOCK_ALERT, DOCK_BUTTON, DOCK_PRIMARY, DOCK_WARN } from "@/components/action-dock";
+import { BodyPortal } from "@/components/BodyPortal";
 import { ObserverComparisonPanel } from "@/components/ObserverComparisonPanel";
 import { useChat } from "@/components/ChatProvider";
 import { useLocale } from "@/components/LocaleProvider";
@@ -153,6 +155,7 @@ export function ChatGptExportLauncher() {
     locale === "ja"
       ? {
           launch: "ChatGPT用に書き出す",
+          launchShort: "ChatGPT用",
           title: "ChatGPT分析用ファイル",
           local: "ファイルはこのブラウザ内で作成します。",
           close: "閉じる",
@@ -231,6 +234,7 @@ export function ChatGptExportLauncher() {
       : locale === "en"
       ? {
           launch: "Export for ChatGPT",
+          launchShort: "ChatGPT",
           title: "ChatGPT analysis pack",
           local: "The pack is generated locally in this browser.",
           close: "Close",
@@ -316,6 +320,7 @@ export function ChatGptExportLauncher() {
         }
       : {
           launch: "ChatGPT 匯出",
+          launchShort: "ChatGPT",
           title: "ChatGPT 分析套件",
           local: "套件只在此瀏覽器內產生。",
           close: "關閉",
@@ -543,18 +548,14 @@ export function ChatGptExportLauncher() {
           resetReview();
           setOpen(true);
         }}
-        className={`fixed bottom-28 right-5 z-30 rounded-full px-4 py-2.5 text-sm font-semibold text-white shadow-lg transition hover:-translate-y-0.5 ${
-          highCount > 0
-            ? "bg-rose-600 hover:bg-rose-700"
-            : mediumCount > 0
-              ? "bg-amber-600 hover:bg-amber-700"
-              : "bg-sky-700 hover:bg-sky-800"
-        }`}
+        aria-label={`${text.launch}${highCount > 0 ? ` · ${highCount}` : ""}`}
+        className={`${DOCK_BUTTON} ${highCount > 0 ? DOCK_ALERT : mediumCount > 0 ? DOCK_WARN : DOCK_PRIMARY}`}
       >
-        {text.launch}{highCount > 0 ? ` · ${highCount}` : ""}
+        <span aria-hidden="true">📤</span>
+        <span aria-hidden="true">{text.launchShort}{highCount > 0 ? ` ${highCount}` : ""}</span>
       </button>
 
-      {open ? (
+      {open ? (<BodyPortal>
         <div
           className="fixed inset-0 z-[70] flex items-center justify-center bg-black/35 p-3 sm:p-6"
           onPointerDown={(event) => {
@@ -718,7 +719,7 @@ export function ChatGptExportLauncher() {
                           setWeekShift(Number(event.target.value));
                           resetReview();
                         }}
-                        className="min-w-0 flex-1 rounded-lg border border-card-border px-2 py-1.5 font-mono text-sm"
+                        className="min-w-0 flex-1 rounded-lg border border-card-border px-2 py-1.5 font-code text-sm"
                       />
                     </label>
                     <button
@@ -741,7 +742,7 @@ export function ChatGptExportLauncher() {
 
             <div className="mt-4">
               <h3 className="text-sm font-semibold text-accent-deep">{text.contents}</h3>
-              <ul className="mt-2 space-y-1 rounded-xl border border-card-border bg-[#faf8fc] p-3 font-mono text-xs text-foreground">
+              <ul className="mt-2 space-y-1 rounded-xl border border-card-border bg-[#faf8fc] p-3 font-code text-xs text-foreground">
                 <li>chat_redacted.txt</li>
                 <li>chat_redacted.jsonl</li>
                 <li>analysis_index.json</li>
@@ -902,7 +903,7 @@ export function ChatGptExportLauncher() {
                   </div>
                   <textarea aria-label="Full selected export file preview" readOnly
                     spellCheck={false} value={validPreview.files[reviewFileIndex].content}
-                    className={`w-full rounded-lg border border-card-border bg-[#faf8fc] p-3 font-mono text-xs leading-5 ${reviewExpanded ? "min-h-0 flex-1 resize-none" : "h-64 resize-y"}`}
+                    className={`w-full rounded-lg border border-card-border bg-[#faf8fc] p-3 font-code text-xs leading-5 ${reviewExpanded ? "min-h-0 flex-1 resize-none" : "h-64 resize-y"}`}
                   />
                   <p className="text-xs text-muted" aria-label="Selected file size">
                     {currentEffort.lines.toLocaleString()} {text.lines} · {currentEffort.characters.toLocaleString()} {text.characters}
@@ -962,7 +963,7 @@ export function ChatGptExportLauncher() {
             </div>
           </section>
         </div>
-      ) : null}
+      </BodyPortal>) : null}
     </>
   );
 }

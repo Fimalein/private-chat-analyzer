@@ -12,6 +12,8 @@ type Props = {
   anonymous: boolean;
   usernameA: string | null;
   usernameB: string | null;
+  /** Rendered inside the insights tabs: no outer card frame or title. */
+  bare?: boolean;
   onJumpDay: (dayKey: string) => void;
 };
 
@@ -39,6 +41,7 @@ const COPY = {
     you: "自分",
     other: "相手",
     noData: "2人の会話を読み込むと表示します。",
+    howToRead: "この数字の読み方",
   },
   en: {
     title: "Highlights",
@@ -63,6 +66,7 @@ const COPY = {
     you: "Me",
     other: "Other",
     noData: "Available for imported conversations between two speakers.",
+    howToRead: "How to read these numbers",
   },
   zh: {
     title: "亮點",
@@ -87,6 +91,7 @@ const COPY = {
     you: "我",
     other: "對方",
     noData: "匯入雙人對話後顯示。",
+    howToRead: "如何解讀這些數字",
   },
 } as const;
 
@@ -95,13 +100,13 @@ function DayButton({ dayKey, onJumpDay, children }: {
 }) {
   return (
     <button type="button" onClick={() => onJumpDay(dayKey)}
-      className="mt-1 inline-flex items-center gap-1 rounded-lg border border-card-border bg-white px-2.5 py-1 text-xs font-semibold tabular-nums transition hover:border-accent hover:text-accent-deep">
+      className="mt-1 inline-flex flex-wrap items-center gap-x-1 rounded-full border border-card-border bg-white px-2.5 py-1 text-left text-xs font-semibold tabular-nums transition hover:border-accent hover:text-accent-deep">
       {dayKey}{children}<span aria-hidden="true">↗</span>
     </button>
   );
 }
 
-export function HighlightsCard({ messages, locale, anonymous, usernameA, usernameB, onJumpDay }: Props) {
+export function HighlightsCard({ messages, locale, anonymous, usernameA, usernameB, onJumpDay, bare = false }: Props) {
   const copy = COPY[locale];
   const numbers = locale === "en" ? "en-US" : locale === "zh" ? "zh-TW" : "ja-JP";
   const fmt = (value: number) => value.toLocaleString(numbers);
@@ -135,15 +140,14 @@ export function HighlightsCard({ messages, locale, anonymous, usernameA, usernam
   }
 
   return (
-    <section aria-label={copy.title} className="mt-3 rounded-2xl border border-card-border bg-card p-4 sm:mt-4 sm:p-5">
-      <h2 className="font-serif text-lg font-bold text-accent-deep sm:text-xl">{copy.title}</h2>
-      <p className="mt-1 text-xs leading-5 text-muted">{copy.desc}</p>
+    <section aria-label={copy.title} className={bare ? "" : "mt-3 rounded-3xl border border-card-border bg-card p-4 sm:mt-4 sm:p-5"}>
+      <h2 className={bare ? "sr-only" : "font-serif text-lg font-bold text-accent-deep sm:text-xl"}>{copy.title}</h2>
       {!highlights.available ? (
         <p className="mt-4 text-sm text-muted">{copy.noData}</p>
       ) : (
         <>
-          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="min-w-0 rounded-xl border border-card-border bg-[#faf8fc] p-3.5">
+          <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
+            <div className="min-w-0 rounded-2xl bg-[#faf6ff] p-3.5">
               <p className="text-[11px] text-muted">{copy.first}</p>
               {highlights.first ? (
                 <>
@@ -152,27 +156,27 @@ export function HighlightsCard({ messages, locale, anonymous, usernameA, usernam
                 </>
               ) : <p className="text-sm">{copy.none}</p>}
             </div>
-            <div className="min-w-0 rounded-xl border border-card-border bg-[#faf8fc] p-3.5">
+            <div className="min-w-0 rounded-2xl bg-[#faf6ff] p-3.5">
               <p className="text-[11px] text-muted">{copy.busiest}</p>
               {highlights.busiestDay ? (
                 <>
-                  <p className="text-lg font-bold tabular-nums">{copy.messages(fmt(highlights.busiestDay.count))}</p>
+                  <p className="font-mono text-xl font-bold text-accent-deep">{copy.messages(fmt(highlights.busiestDay.count))}</p>
                   <DayButton dayKey={highlights.busiestDay.dayKey} onJumpDay={onJumpDay} />
                 </>
               ) : <p className="text-sm">{copy.none}</p>}
             </div>
-            <div className="min-w-0 rounded-xl border border-card-border bg-[#faf8fc] p-3.5">
+            <div className="min-w-0 rounded-2xl bg-[#faf6ff] p-3.5">
               <p className="text-[11px] text-muted">{copy.streak}</p>
               {highlights.longestStreak ? (
                 <>
-                  <p className="text-lg font-bold tabular-nums">{copy.days(fmt(highlights.longestStreak.days))}</p>
+                  <p className="font-mono text-xl font-bold text-accent-deep">{copy.days(fmt(highlights.longestStreak.days))}</p>
                   <DayButton dayKey={highlights.longestStreak.startKey} onJumpDay={onJumpDay}>
                     <span className="font-normal text-muted">〜{highlights.longestStreak.endKey}</span>
                   </DayButton>
                 </>
               ) : <p className="text-sm">{copy.none}</p>}
             </div>
-            <div className="min-w-0 rounded-xl border border-card-border bg-[#faf8fc] p-3.5">
+            <div className="min-w-0 rounded-2xl bg-[#faf6ff] p-3.5">
               <p className="text-[11px] text-muted">{copy.onThisDay}</p>
               {highlights.onThisDay.length === 0 ? (
                 <p className="mt-1 text-sm">{copy.none}</p>
@@ -192,16 +196,16 @@ export function HighlightsCard({ messages, locale, anonymous, usernameA, usernam
 
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             {highlights.people.map((person, index) => (
-              <div key={index} className="min-w-0 rounded-xl border border-card-border bg-[#faf8fc] p-3.5">
+              <div key={index} className="min-w-0 rounded-2xl bg-[#faf6ff] p-3.5">
                 <h3 className="truncate text-sm font-semibold text-accent-deep" title={anonymous ? undefined : names[index]}>{names[index]}</h3>
                 <div className="mt-2 grid grid-cols-2 gap-3">
                   <div>
                     <p className="text-[11px] text-muted">{copy.sent}</p>
-                    <p className="text-base font-semibold tabular-nums">{fmt(person.messages)}</p>
+                    <p className="font-mono text-base font-bold">{fmt(person.messages)}</p>
                   </div>
                   <div>
                     <p className="text-[11px] text-muted">{copy.stickers}</p>
-                    <p className="text-base font-semibold tabular-nums">{fmt(person.stickers)}</p>
+                    <p className="font-mono text-base font-bold">{fmt(person.stickers)}</p>
                   </div>
                 </div>
                 <p className="mt-3 text-[11px] text-muted">{copy.emojis}</p>
@@ -225,9 +229,7 @@ export function HighlightsCard({ messages, locale, anonymous, usernameA, usernam
               </div>
             ))}
           </div>
-          {phrases ? (
-            <p className="mt-2 text-[11px] leading-5 text-muted">{copy.phrasesNote}</p>
-          ) : (
+          {phrases ? null : (
             <button type="button" onClick={findPhrases} disabled={working}
               className="mt-3 rounded-full border border-accent px-4 py-2 text-xs font-semibold text-accent-deep disabled:opacity-50">
               {working ? copy.phrasesWorking : copy.phrasesButton}
@@ -235,6 +237,11 @@ export function HighlightsCard({ messages, locale, anonymous, usernameA, usernam
           )}
         </>
       )}
+      <details className="mt-4 text-xs leading-5 text-muted">
+        <summary className="cursor-pointer font-semibold">ℹ️ {copy.howToRead}</summary>
+        <p className="mt-1">{copy.desc}</p>
+        <p className="mt-1">{copy.phrasesNote}</p>
+      </details>
     </section>
   );
 }

@@ -15,6 +15,8 @@ type Props = {
   usernameA: string | null;
   usernameB: string | null;
   onJumpDay: (dayKey: string) => void;
+  /** Rendered inside the insights tabs: no outer card frame or title. */
+  bare?: boolean;
 };
 
 const COPY = {
@@ -23,6 +25,7 @@ const COPY = {
     desc: "発言者が交代した場合のみ計測。24時間超の間隔は別の会話開始として扱います。",
     warning: "返信の速さは好意・責任・思いやりを示す指標ではありません。睡眠、仕事、別アプリ、履歴の欠落は考慮できません。",
     noData: "2人の会話が読み込まれたときに表示します。",
+    howToRead: "この数字の読み方",
     samples: "応答の観測件数",
     median: "中央値",
     p90: "90パーセンタイル",
@@ -44,6 +47,7 @@ const COPY = {
     desc: "Counts only changes of speaker; gaps over 24 hours count as new conversation starts.",
     warning: "Timing is not evidence of care, blame or intent. Sleep, work, other channels and missing history are not modeled.",
     noData: "Available for imported conversations between two speakers.",
+    howToRead: "How to read these numbers",
     samples: "Observed switches",
     median: "Median",
     p90: "90th percentile",
@@ -65,6 +69,7 @@ const COPY = {
     desc: "只計算不同發話者之間的交替；超過24小時視為新對話開始。",
     warning: "時間間隔不能代表關心、責任或意圖。睡眠、工作、其他平台及缺失對話未納入考量。",
     noData: "匯入雙人對話後顯示。",
+    howToRead: "如何解讀這些數字",
     samples: "交替樣本",
     median: "中位數",
     p90: "第90百分位",
@@ -99,7 +104,7 @@ function duration(ms: number | null, locale: Locale) {
 }
 
 export function ConversationFlowCard({
-  messages, locale, anonymous, usernameA, usernameB, onJumpDay,
+  messages, locale, anonymous, usernameA, usernameB, onJumpDay, bare = false,
 }: Props) {
   const flow = useMemo(() => deriveConversationFlow(messages), [messages]);
   const copy = COPY[locale];
@@ -112,40 +117,40 @@ export function ConversationFlowCard({
   };
 
   return (
-    <section aria-label={copy.title} className="mt-3 rounded-2xl border border-card-border bg-card p-4 sm:mt-4 sm:p-5">
-      <h2 className="font-serif text-lg font-bold text-accent-deep sm:text-xl">{copy.title}</h2>
-      <p className="mt-1 text-xs leading-5 text-muted">{copy.desc}</p>
+    <section aria-label={copy.title} className={bare ? "" : "mt-3 rounded-3xl border border-card-border bg-card p-4 sm:mt-4 sm:p-5"}>
+      <h2 className={bare ? "sr-only" : "font-serif text-lg font-bold text-accent-deep sm:text-xl"}>{copy.title}</h2>
       {!flow.available ? (
         <p className="mt-4 text-sm text-muted">{copy.noData}</p>
       ) : (
         <>
           <div className="mt-4 grid gap-3 sm:grid-cols-2">
             {flow.senders.map((person, i) => (
-              <div key={person.id} className="min-w-0 rounded-xl border border-card-border bg-[#faf8fc] p-3.5">
+              <div key={person.id} className="min-w-0 rounded-2xl bg-[#faf6ff] p-3.5">
                 <h3 className="truncate text-sm font-semibold text-accent-deep" title={anonymous ? undefined : person.name}>{displayName(person, i)}</h3>
                 <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-3">
                   <div>
                     <p className="text-[11px] text-muted">{copy.median}</p>
-                    <p className="text-lg font-bold tabular-nums">{duration(person.medianMs, locale)}</p>
+                    <p className="font-mono text-xl font-bold text-accent-deep">{duration(person.medianMs, locale)}</p>
                   </div>
                   <div>
                     <p className="text-[11px] text-muted">{copy.p90}</p>
-                    <p className="text-lg font-bold tabular-nums">{duration(person.p90Ms, locale)}</p>
+                    <p className="font-mono text-xl font-bold text-accent-deep">{duration(person.p90Ms, locale)}</p>
                   </div>
                   <div>
                     <p className="text-[11px] text-muted">{copy.samples}</p>
-                    <p className="text-base font-semibold tabular-nums">{person.samples.toLocaleString(numbers)}</p>
+                    <p className="font-mono text-base font-bold">{person.samples.toLocaleString(numbers)}</p>
                   </div>
                   <div>
                     <p className="text-[11px] text-muted">{copy.restarts}</p>
-                    <p className="text-base font-semibold tabular-nums">{person.conversationStarts.toLocaleString(numbers)}</p>
+                    <p className="font-mono text-base font-bold">{person.conversationStarts.toLocaleString(numbers)}</p>
                   </div>
                 </div>
               </div>
             ))}
           </div>
           <p className="mt-2 text-[11px] leading-5 text-muted">{copy.excluded}: {flow.excludedLongSwitches.toLocaleString(numbers)} ({MAX_REPLY_GAP_MS / 3600000}h)</p>
-          <h3 className="mt-5 text-sm font-semibold text-accent-deep">{copy.recent}</h3>
+          <details className="mt-4 rounded-2xl bg-[#faf6ff] px-3.5 py-2.5">
+          <summary className="cursor-pointer text-sm font-semibold text-accent-deep">{copy.recent}</summary>
           <div className="mt-2 overflow-x-auto">
             <table className="w-full min-w-[390px] border-collapse text-left text-xs">
               <thead>
@@ -170,6 +175,7 @@ export function ConversationFlowCard({
             </table>
           </div>
           <p className="mt-1 text-[11px] text-muted">{copy.sparse}</p>
+          </details>
           {flow.highlights.length > 0 && (
             <>
               <h3 className="mt-5 text-sm font-semibold text-accent-deep">{copy.examples}</h3>
@@ -188,7 +194,11 @@ export function ConversationFlowCard({
           )}
         </>
       )}
-      <p className="mt-4 border-t border-card-border pt-3 text-xs leading-5 text-muted">{copy.warning}</p>
+      <details className="mt-4 text-xs leading-5 text-muted">
+        <summary className="cursor-pointer font-semibold">ℹ️ {copy.howToRead}</summary>
+        <p className="mt-1">{copy.desc}</p>
+        <p className="mt-1">{copy.warning}</p>
+      </details>
     </section>
   );
 }

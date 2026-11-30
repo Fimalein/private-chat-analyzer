@@ -6,6 +6,8 @@ import {
   useMemo,
   useState,
 } from "react";
+import { DOCK_BUTTON, DOCK_SOFT } from "@/components/action-dock";
+import { BodyPortal } from "@/components/BodyPortal";
 import { useChat } from "@/components/ChatProvider";
 import { useLocale } from "@/components/LocaleProvider";
 import { formatDuration } from "@/lib/analyze";
@@ -469,17 +471,21 @@ export function MessageExplorerLauncher() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="fixed bottom-5 right-5 z-30 rounded-full bg-accent-deep px-4 py-2.5 text-sm font-semibold text-white shadow-lg transition hover:-translate-y-0.5 hover:bg-accent-dim"
+        aria-label={locale === "ja" ? "メッセージ検索" : locale === "en" ? "Explore messages" : "搜尋訊息"}
+        className={`${DOCK_BUTTON} ${DOCK_SOFT}`}
       >
-        {locale === "ja" ? "メッセージ検索" : locale === "en" ? "Explore messages" : "搜尋訊息"}
+        <span aria-hidden="true">🔍</span>
+        <span aria-hidden="true">{locale === "ja" ? "検索" : locale === "en" ? "Search" : "搜尋"}</span>
       </button>
       {open ? (
-        <ExplorerPanel
-          key={active.id}
-          messages={messages}
-          locale={locale}
-          onClose={() => setOpen(false)}
-        />
+        <BodyPortal>
+          <ExplorerPanel
+            key={active.id}
+            messages={messages}
+            locale={locale}
+            onClose={() => setOpen(false)}
+          />
+        </BodyPortal>
       ) : null}
     </>
   );

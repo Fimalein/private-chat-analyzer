@@ -69,10 +69,17 @@ export function HomeView() {
       ) : (
         <>
           <Dashboard />
-          <ChatGptExportLauncher />
-          <StrictSharePreviewLauncher />
-          <PrivacyReviewLauncher />
-          <MessageExplorerLauncher />
+          {/* One soft dock instead of four stacked floating buttons. Modals
+              open through BodyPortal, outside this stacking context. */}
+          <div className="pointer-events-none fixed inset-x-0 bottom-3 z-30 flex justify-center px-3 sm:bottom-5">
+            <nav aria-label="Tools"
+              className="pointer-events-auto flex max-w-full gap-1.5 overflow-x-auto rounded-full border border-card-border bg-white/95 p-1.5 shadow-[0_8px_30px_rgba(124,92,191,0.18)] [scrollbar-width:none] empty:hidden">
+              <MessageExplorerLauncher />
+              <PrivacyReviewLauncher />
+              <ChatGptExportLauncher />
+              <StrictSharePreviewLauncher />
+            </nav>
+          </div>
         </>
       )}
       <SiteFooter />

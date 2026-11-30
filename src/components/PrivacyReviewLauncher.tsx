@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { DOCK_ALERT, DOCK_BUTTON, DOCK_OK } from "@/components/action-dock";
+import { BodyPortal } from "@/components/BodyPortal";
 import { useChat } from "@/components/ChatProvider";
 import { useLocale } from "@/components/LocaleProvider";
 import type { ChatMessage } from "@/lib/chat-types";
@@ -346,11 +348,13 @@ export function PrivacyReviewLauncher() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className={`fixed bottom-16 right-5 z-30 rounded-full px-4 py-2.5 text-sm font-semibold text-white shadow-lg transition hover:-translate-y-0.5 ${summary.unresolvedHigh > 0 ? "bg-rose-600 hover:bg-rose-700" : "bg-emerald-600 hover:bg-emerald-700"}`}
+        aria-label={`${locale === "ja" ? "プライバシー確認" : locale === "en" ? "Privacy review" : "隱私檢查"}${summary.unresolvedHigh > 0 ? ` · ${summary.unresolvedHigh}` : " · ✓"}`}
+        className={`${DOCK_BUTTON} ${summary.unresolvedHigh > 0 ? DOCK_ALERT : DOCK_OK}`}
       >
-        {locale === "ja" ? "プライバシー確認" : locale === "en" ? "Privacy review" : "隱私檢查"}{summary.unresolvedHigh > 0 ? ` · ${summary.unresolvedHigh}` : " · ✓"}
+        <span aria-hidden="true">🛡️</span>
+        <span aria-hidden="true">{locale === "ja" ? "プライバシー" : locale === "en" ? "Privacy" : "隱私"}{summary.unresolvedHigh > 0 ? ` ${summary.unresolvedHigh}` : " ✓"}</span>
       </button>
-      {open ? <PrivacyReviewPanel dashboardId={active.id} messages={active.messages} onClose={() => setOpen(false)} /> : null}
+      {open ? <BodyPortal><PrivacyReviewPanel dashboardId={active.id} messages={active.messages} onClose={() => setOpen(false)} /></BodyPortal> : null}
     </>
   );
 }
