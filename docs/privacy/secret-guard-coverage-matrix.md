@@ -69,7 +69,7 @@ An independent review found that English phrasing such as `my password is X`, `p
 
 - A value that is only a placeholder inserted by this app (`PERSON_A`, `NAME_1`, `TERM_1`, `EMAIL_2`, `[REDACTED_CREDENTIAL]`) no longer counts as a credential. Before, masking a detected credential as a mask word, or a speaker alias after a label (`パスワードは PERSON_A…`), blocked export with no way to clear it.
 - English phrasing now also covers `password is: X`, `password for wifi is X`, `pw is X`, `secret is X` and `verification code 482913`.
-- A value now counts as credential-looking when it has a digit, a capital after the first character, or a symbol other than `-` and `'`. `the code is Ready`, `password Protected folder`, `dress code is smart-casual`, `postal code: 150-0001` and `error code: E-1234` no longer block.
+- A value now counts as credential-looking when it has a digit, a capital after the first character, or a symbol other than `-` and `'`. `the code is Ready`, `password Protected folder`, `dress code is smart-casual`, `postal code: 000-0000` and `error code: E-1234` no longer block.
 - Still not detected: `pass X` without a separator, and credentials made only of lowercase letters after "is" (`my password is hunter`).
 
 Regression: [`tests/export/review2-regressions.test.ts`](../../tests/export/review2-regressions.test.ts).

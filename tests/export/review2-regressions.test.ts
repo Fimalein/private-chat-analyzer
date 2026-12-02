@@ -113,7 +113,7 @@ describe("L3: English credential phrasing", () => {
     "verification code 482913", "secret is fakehunter2", "PIN is 4821",
   ])("detects %s", text => expect(detected(text)).toBe(true));
   it.each([
-    "dress code is smart-casual", "postal code: 150-0001", "error code: E-1234", "the code is Ready",
+    "dress code is smart-casual", "postal code: 000-0000", "error code: E-1234", "the code is Ready",
     "password Protected folder", "my password is weak", "the secret is out",
   ])("allows %s", text => expect(detected(text)).toBe(false));
 });
