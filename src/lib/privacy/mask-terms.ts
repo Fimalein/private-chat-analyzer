@@ -5,6 +5,7 @@
  * approval snapshot. The registered list itself is never exported.
  */
 import type { ChatMessage } from "@/lib/chat-types";
+import { appPlaceholderPattern } from "@/lib/privacy/placeholders";
 import type { EntityKind, EntityMapping } from "@/lib/privacy/types";
 
 export type MaskTermKind = "person" | "location" | "school" | "company" | "other";
@@ -18,9 +19,9 @@ export const MASK_TERM_PREFIX: Record<MaskTermKind, string> = {
 };
 
 const MASK_REPLACEMENT_RE = /^(?:NAME|PLACE|SCHOOL|ORG|TERM)_\d+$/;
-/** Placeholders inserted by the app; removed before looking for survivors. */
-const PLACEHOLDER_RE = /\b(?:PERSON|NAME|PLACE|SCHOOL|ORG|TERM|EMAIL|PHONE|URL|IPV4|POSTAL_CODE|LONG_NUMERIC_ID|CREDENTIAL|LOCATION|ID)_[A-Z0-9]+\b|\[REDACTED[A-Z0-9_]*\]/g;
-const ZERO_WIDTH = /[​-‍⁠﻿]/g;
+// Invisible format characters, variation selectors and combining marks are
+// removed before comparing, so they cannot hide a registered word.
+const INVISIBLE = /[\p{Cf}\p{M}]/gu;
 export const MIN_MASK_TERM_LENGTH = 2;
 
 export class MaskTermSurvivedError extends Error {
@@ -40,7 +41,7 @@ function toKatakana(value: string) {
 
 /** Folding used only to *detect* surviving terms: NFKC, kana, case, zero-width. */
 export function foldForMaskCheck(value: string) {
-  return toHiragana(value.normalize("NFKC").replace(ZERO_WIDTH, "")).toLowerCase();
+  return toHiragana(value.normalize("NFKC").replace(INVISIBLE, "")).toLowerCase();
 }
 
 export function isMaskTermMapping(mapping: EntityMapping) {
@@ -108,9 +109,10 @@ export function survivingMaskTerms(
     if ([...folded].length >= MIN_MASK_TERM_LENGTH && !terms.has(folded)) terms.set(folded, mapping.source);
   }
   if (terms.size === 0) return [];
+  const placeholders = appPlaceholderPattern();
   const found = new Set<string>();
   for (const content of contents) {
-    const folded = foldForMaskCheck(content.replace(PLACEHOLDER_RE, " "));
+    const folded = foldForMaskCheck(content.replace(placeholders, " "));
     for (const [term, source] of terms) if (folded.includes(term)) found.add(source);
   }
   return [...found];

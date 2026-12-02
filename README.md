@@ -32,7 +32,7 @@ For the exact runtime behavior, review actions, export gate, and date-anonymizat
 
 ## Release status
 
-**Experimental, for personal use.** The reviewed ChatGPT export was checked with fabricated data, automated tests, a synthetic Chromium network audit and one independent AI code review. It has **not** had a human third-party privacy review.
+**Experimental, for personal use.** The reviewed ChatGPT export was checked with fabricated data, automated tests, a synthetic Chromium network audit and two independent AI code reviews (the second covered the mask words, name replacement and the redesigned dashboard). It has **not** had a human third-party privacy review.
 
 - **LINE** is the primary supported import. Telegram and Meta parsers exist but receive less testing.
 - **Android is not verified on a real device** ([#51](https://github.com/Fimalein/private-chat-analyzer/issues/51)). Phone-sized checks use desktop Chromium emulation only.

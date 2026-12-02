@@ -5,6 +5,9 @@
  * person to look; they never change or remove content and prove nothing.
  */
 import type { ChatMessage } from "@/lib/chat-types";
+import { neutralizeExportSpeakers, speakerNameReplacer } from "@/lib/export/observer-speakers";
+import { foldForMaskCheck } from "@/lib/privacy/mask-terms";
+import { appPlaceholderPattern } from "@/lib/privacy/placeholders";
 
 const LOCATION_TAG = /^\s*(?:\[位置情報\]|\[位置\]|\[Location\])/i;
 const MAP_LINK = /\b(?:https?:\/\/)?(?:maps\.google\.[a-z.]+|(?:www\.)?google\.[a-z.]+\/maps|maps\.app\.goo\.gl|goo\.gl\/maps)\b/i;
@@ -29,33 +32,48 @@ export function detailReviewHints(messages: readonly ChatMessage[]): DetailRevie
 }
 
 const NAME_PART_SPLIT = /[\s　・･._\-/|]+/u;
+const HAN_ONLY = /^\p{Script=Han}+$/u;
+
+/** Parts of a display name worth looking for: split pieces and kanji halves. */
+function nameParts(name: string): string[] {
+  const parts = name.split(NAME_PART_SPLIT);
+  const chars = [...name];
+  if (HAN_ONLY.test(name) && chars.length >= 3) {
+    parts.push(chars.slice(0, 2).join(""));
+    if (chars.length >= 4) parts.push(chars.slice(-2).join(""));
+  }
+  return parts.filter(part => [...part].length >= 2);
+}
 
 /**
- * Participant-name hints for the selected, mapped messages. Exact display
- * names are replaced with PERSON_* aliases in the export; this counts messages
- * that still contain a *part* of a display name (for example a given name
- * written alone). Nicknames and names without separators are not detected.
+ * Participant-name hints for the selected, mapped messages.
+ * - fullNameMessages: messages where a display name will be replaced with a
+ *   PERSON_* alias in the export.
+ * - partialNameMessages: messages that, after that replacement, still contain
+ *   a display name or part of one in any letter case, width or kana form (a
+ *   given name alone, a short name inside another word, HANAKO for Hanako).
+ * `otherParticipantNames` are mapped names of participants who may have no
+ * message in the selection. Nicknames are not detected.
  */
-export function participantNameHints(messages: readonly ChatMessage[]): {
+export function participantNameHints(
+  messages: readonly ChatMessage[],
+  otherParticipantNames: readonly string[] = [],
+): {
   fullNameMessages: number;
   partialNameMessages: number;
 } {
-  const names = [...new Set(messages.flatMap(m => [m.senderName.trim(), m.senderId.trim()]))]
-    .filter(name => [...name].length >= 2 && !/^PERSON_[A-Z0-9]+$/.test(name));
+  const { replace, names } = speakerNameReplacer(messages, neutralizeExportSpeakers(messages), otherParticipantNames);
   if (names.length === 0) return { fullNameMessages: 0, partialNameMessages: 0 };
-  const escape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const full = new RegExp(names.sort((a, b) => b.length - a.length).map(escape).join("|"), "u");
-  const fullGlobal = new RegExp(full.source, "gu");
-  const parts = [...new Set(names.flatMap(name => name.split(NAME_PART_SPLIT)))]
-    .filter(part => [...part].length >= 2 && !names.includes(part));
-  const partial = parts.length
-    ? new RegExp(parts.sort((a, b) => b.length - a.length).map(escape).join("|"), "iu")
-    : null;
+  const targets = [...new Set(names.flatMap(name => [name, ...nameParts(name)]).map(foldForMaskCheck))]
+    .filter(target => [...target].length >= 2);
+  const placeholders = appPlaceholderPattern();
   let fullNameMessages = 0;
   let partialNameMessages = 0;
   for (const message of messages) {
-    if (full.test(message.content)) fullNameMessages++;
-    if (partial?.test(message.content.replace(fullGlobal, " "))) partialNameMessages++;
+    const replaced = replace(message.content);
+    if (replaced !== message.content) fullNameMessages++;
+    const rest = foldForMaskCheck(replaced.replace(placeholders, " "));
+    if (targets.some(target => rest.includes(target))) partialNameMessages++;
   }
   return { fullNameMessages, partialNameMessages };
 }

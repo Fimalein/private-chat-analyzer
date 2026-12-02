@@ -51,12 +51,14 @@ export function standardHandoffSnapshot(
   recipient: IntendedChatGptRecipient,
   dashboardId: string,
   observerVariant: ObserverExportVariant = "standard",
+  participantNames: readonly string[] = [],
 ): string {
   return JSON.stringify({
     dashboardId,
     recipient,
     dateMode,
     observerVariant,
+    participantNames,
     messages: rawMessages,
     mappings,
   });
@@ -69,14 +71,15 @@ export function previewStandardHandoff(
   recipient: IntendedChatGptRecipient,
   dashboardId: string,
   observerVariant: ObserverExportVariant = "standard",
+  participantNames: readonly string[] = [],
 ): StandardHandoffPreview {
-  const pack = buildChatGptExportPack(rawMessages, mappings, { dateMode, observerVariant });
+  const pack = buildChatGptExportPack(rawMessages, mappings, { dateMode, observerVariant, participantNames });
   if (pack.files.length !== STANDARD_HANDOFF_FILE_NAMES.length ||
       pack.files.some((file, i) => file.name !== STANDARD_HANDOFF_FILE_NAMES[i])) {
     throw new StandardHandoffBlockedError("preview_changed");
   }
   return {
-    snapshot: standardHandoffSnapshot(rawMessages, mappings, dateMode, recipient, dashboardId, observerVariant),
+    snapshot: standardHandoffSnapshot(rawMessages, mappings, dateMode, recipient, dashboardId, observerVariant, participantNames),
     files: pack.files.map(file => ({ ...file })),
   };
 }
@@ -91,9 +94,10 @@ export function approveStandardHandoff(
   reviewedFileNames: readonly string[],
   recipientAcknowledged: boolean,
   observerVariant: ObserverExportVariant = "standard",
+  participantNames: readonly string[] = [],
 ): ChatGptExportPack {
   if (!preview) throw new StandardHandoffBlockedError("preview_missing");
-  if (preview.snapshot !== standardHandoffSnapshot(rawMessages, mappings, dateMode, recipient, dashboardId, observerVariant)) {
+  if (preview.snapshot !== standardHandoffSnapshot(rawMessages, mappings, dateMode, recipient, dashboardId, observerVariant, participantNames)) {
     throw new StandardHandoffBlockedError("preview_stale");
   }
   if (!recipientAcknowledged) throw new StandardHandoffBlockedError("recipient_not_acknowledged");
@@ -104,7 +108,7 @@ export function approveStandardHandoff(
 
   // Important: repeat the complete raw/structured/serialized safety scan at
   // handoff, rather than trusting the pack rendered earlier.
-  const pack = buildChatGptExportPack(rawMessages, mappings, { dateMode, observerVariant });
+  const pack = buildChatGptExportPack(rawMessages, mappings, { dateMode, observerVariant, participantNames });
   if (pack.files.length !== STANDARD_HANDOFF_FILE_NAMES.length ||
       preview.files.length !== STANDARD_HANDOFF_FILE_NAMES.length ||
       pack.files.some((file, i) =>

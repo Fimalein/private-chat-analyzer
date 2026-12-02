@@ -37,6 +37,15 @@ jobs:
         run: npm run build
         env:
           GITHUB_PAGES: "true"
+      # Package the site BEFORE any browser tooling is installed, so the
+      # unpinned test driver can never alter the files that get deployed. The
+      # audit below runs on a copy of the same build; if it fails, this job
+      # fails and the deploy job never runs.
+      - name: Add .nojekyll
+        run: touch out/.nojekyll
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
+        with:
+          path: out
       - name: Install isolated Chromium browser driver
         run: |
           mkdir -p "$RUNNER_TEMP/privacy-driver"
@@ -55,11 +64,6 @@ jobs:
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
           node scripts/audit-synthetic-browser-egress.cjs
-      - name: Add .nojekyll
-        run: touch out/.nojekyll
-      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
-        with:
-          path: out
 
   deploy:
     name: Deploy verified artifact only

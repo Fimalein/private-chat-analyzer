@@ -96,6 +96,8 @@ const DEFAULT_DASHBOARD: StoredDashboard = {
   platform: null,
 };
 
+const NO_MAPPINGS: EntityMapping[] = [];
+
 export function ChatProvider({ children }: { children: ReactNode }) {
   const [dashboards, setDashboards] = useState<StoredDashboard[]>([
     DEFAULT_DASHBOARD,
@@ -120,9 +122,10 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     return analysisByDashboard.get(active.id) ?? null;
   }, [active]);
 
+  // A stable empty array: consumers compare this by identity.
   const activePrivacyMappings = active
-    ? privacyMappingsByDashboard[active.id] ?? []
-    : [];
+    ? privacyMappingsByDashboard[active.id] ?? NO_MAPPINGS
+    : NO_MAPPINGS;
   const activePrivacyReviewDecisions = active
     ? privacyReviewDecisionsByDashboard[active.id] ?? {}
     : {};
