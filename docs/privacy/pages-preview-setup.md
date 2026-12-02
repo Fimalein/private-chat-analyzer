@@ -1,5 +1,7 @@
 # GitHub Pages synthetic-only preview setup (Draft PR #47)
 
+> **Superseded (2026-11-30).** PR #47 was merged on 2026-11-29 and the feature-branch preview deployment described below no longer exists. `main` is now the only branch published to GitHub Pages, and only after the checks in [release-security-gates.md](release-security-gates.md) pass. The published build has no "preview only" banner. This page is kept as a historical record; do not follow its steps.
+
 This is a **public URL** to a **test-only** copy of the browser application. No imported chat transcript is committed, stored or intentionally uploaded by this deployment workflow. The static site files are publicly served, but the runtime and browser/provider privacy guarantees are incomplete. **Use only fabricated fixtures while this PR remains Draft**.
 
 ## One-time activation (requires repository administrator)

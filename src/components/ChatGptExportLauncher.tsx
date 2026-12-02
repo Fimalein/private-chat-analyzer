@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { DOCK_ALERT, DOCK_BUTTON, DOCK_PRIMARY, DOCK_WARN } from "@/components/action-dock";
 import { BodyPortal } from "@/components/BodyPortal";
 import { ObserverComparisonPanel } from "@/components/ObserverComparisonPanel";
@@ -31,6 +31,8 @@ import {
 } from "@/lib/export/reviewed-chatgpt-handoff";
 import { reviewEffort } from "@/lib/export/review-effort";
 import { detailReviewHints, participantNameHints } from "@/lib/export/review-notices";
+import { applyEntityMappings } from "@/lib/privacy/entity-map";
+import type { EntityMapping } from "@/lib/privacy/types";
 import {
   isMaskTermMapping,
   maskTermMappings,
@@ -67,7 +69,7 @@ export function ChatGptExportLauncher() {
   const [maskInput, setMaskInput] = useState("");
   const [maskKind, setMaskKind] = useState<MaskTermKind>("person");
   const [survivingTerms, setSurvivingTerms] = useState<readonly string[]>([]);
-  const [status, setStatus] = useState<"idle" | "working" | "done" | "error" | "too_large" | "mask_survived">(
+  const [status, setStatus] = useState<"idle" | "working" | "done" | "error" | "too_large" | "mask_survived" | "secret_blocked">(
     "idle",
   );
   const [dateModeKind, setDateModeKind] = useState<
@@ -77,6 +79,10 @@ export function ChatGptExportLauncher() {
   const [intendedReceiver, setIntendedReceiver] = useState<"temporary" | "regular" | "other">("temporary");
   const [providerAcknowledged, setProviderAcknowledged] = useState(false);
   const [reviewPreview, setReviewPreview] = useState<StandardHandoffPreview | null>(null);
+  // The exact mappings array the preview was built from. Mappings changed and
+  // changed back elsewhere (Privacy Review) are a new array, so an earlier
+  // approval can never come back without a fresh preview.
+  const [previewMappings, setPreviewMappings] = useState<readonly EntityMapping[] | null>(null);
   const [reviewedFileNames, setReviewedFileNames] = useState<string[]>([]);
   const [reviewFileIndex, setReviewFileIndex] = useState(0);
   const [reviewExpanded, setReviewExpanded] = useState(false);
@@ -109,7 +115,27 @@ export function ChatGptExportLauncher() {
   }, [selectedMessages, prepared]);
 
   const detailHints = useMemo(() => detailReviewHints(prepared), [prepared]);
-  const nameHints = useMemo(() => participantNameHints(prepared), [prepared]);
+  // Every participant of the imported chat, including one with no message in
+  // the selected scope, so their name is still pseudonymized when mentioned.
+  const participantNames = useMemo(() => {
+    const names = new Set<string>();
+    if (active && active.kind !== "default") {
+      for (const message of active.messages) {
+        if (message.type === "system") continue;
+        names.add(message.senderName);
+        names.add(message.senderId);
+      }
+    }
+    return [...names].filter(Boolean).sort();
+  }, [active]);
+  const mappedParticipantNames = useMemo(
+    () => participantNames.map(name => applyEntityMappings(name, activePrivacyMappings)),
+    [participantNames, activePrivacyMappings],
+  );
+  const nameHints = useMemo(
+    () => participantNameHints(prepared, mappedParticipantNames),
+    [prepared, mappedParticipantNames],
+  );
   // Candidates only while the dialog is open, from the latest 3,000 selected messages.
   const maskCandidates = useMemo(
     () => open ? suggestMaskCandidates(prepared.slice(-3000), activePrivacyMappings) : [],
@@ -138,8 +164,17 @@ export function ChatGptExportLauncher() {
         : { mode: "exact" },
   [dateModeKind, weekShift]);
   const currentSnapshot = useMemo(() => standardHandoffSnapshot(
-    selectedMessages, activePrivacyMappings, selectedDateMode, intendedReceiver, dashboardId, observerVariant,
-  ), [selectedMessages, activePrivacyMappings, selectedDateMode, intendedReceiver, dashboardId, observerVariant]);
+    selectedMessages, activePrivacyMappings, selectedDateMode, intendedReceiver, dashboardId, observerVariant, participantNames,
+  ), [selectedMessages, activePrivacyMappings, selectedDateMode, intendedReceiver, dashboardId, observerVariant, participantNames]);
+
+  // While this dialog is open, the action dock behind it must not be operable
+  // by keyboard either (it could open Privacy Review underneath).
+  useEffect(() => {
+    if (!open) return;
+    const dock = document.querySelector("[data-action-dock]");
+    dock?.setAttribute("inert", "");
+    return () => dock?.removeAttribute("inert");
+  }, [open]);
 
   if (!active || active.kind === "default" || active.messages.length === 0) return null;
   const activeMessages = selectedMessages;
@@ -397,7 +432,9 @@ export function ChatGptExportLauncher() {
           previewError: "預覽／審核失敗，請再確認敏感資訊及檔案內容。",
         };
 
-  const validPreview = reviewPreview?.snapshot === currentSnapshot ? reviewPreview : null;
+  const validPreview = reviewPreview?.snapshot === currentSnapshot && previewMappings === activePrivacyMappings
+    ? reviewPreview
+    : null;
   const currentEffort = reviewEffort(validPreview?.files[reviewFileIndex]?.content ?? "");
   const filesReviewed = Boolean(validPreview &&
     validPreview.files.length === 4 &&
@@ -410,6 +447,7 @@ export function ChatGptExportLauncher() {
   function resetReview() {
     setReviewGeneration(current => current + 1);
     setReviewPreview(null);
+    setPreviewMappings(null);
     setReviewedFileNames([]);
     setReviewFileIndex(0);
     setReviewExpanded(false);
@@ -425,9 +463,10 @@ export function ChatGptExportLauncher() {
     }
     try {
       const next = previewStandardHandoff(
-        activeMessages, activePrivacyMappings, selectedDateMode, intendedReceiver, dashboardId, observerVariant,
+        activeMessages, activePrivacyMappings, selectedDateMode, intendedReceiver, dashboardId, observerVariant, participantNames,
       );
       setReviewPreview(next);
+      setPreviewMappings(activePrivacyMappings);
     } catch (error) {
       // Raw chats/failed matches must never be written to console or telemetry.
       if (error instanceof MaskTermSurvivedError) {
@@ -435,7 +474,8 @@ export function ChatGptExportLauncher() {
         setStatus("mask_survived");
         return;
       }
-      setStatus(error instanceof ExportTooLargeError ? "too_large" : "error");
+      setStatus(error instanceof ExportTooLargeError ? "too_large"
+        : error instanceof SecretExportBlockedError ? "secret_blocked" : "error");
     }
   }
 
@@ -469,7 +509,7 @@ export function ChatGptExportLauncher() {
       approveStandardHandoff(
         activeMessages, activePrivacyMappings, selectedDateMode,
         intendedReceiver, dashboardId, validPreview,
-        reviewedFileNames, providerAcknowledged, observerVariant,
+        reviewedFileNames, providerAcknowledged, observerVariant, participantNames,
       );
       setApprovalEnabled(true);
       setStatus("idle");
@@ -489,7 +529,7 @@ export function ChatGptExportLauncher() {
       const pack = approveStandardHandoff(
         activeMessages, activePrivacyMappings, selectedDateMode,
         intendedReceiver, dashboardId, validPreview,
-        reviewedFileNames, providerAcknowledged, observerVariant,
+        reviewedFileNames, providerAcknowledged, observerVariant, participantNames,
       );
       if (mode === "download") {
         // Downloading is local; it never selects an external recipient.
@@ -562,7 +602,8 @@ export function ChatGptExportLauncher() {
             if (event.target === event.currentTarget) setOpen(false);
           }}
         >
-          <section className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-card-border bg-white p-4 shadow-2xl sm:p-5">
+          <section role="dialog" aria-modal="true" aria-label={text.title}
+            className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-card-border bg-white p-4 shadow-2xl sm:p-5">
             <div className="flex items-start justify-between gap-4">
               <div>
                 <h2 className="font-serif text-xl font-bold text-accent-deep">
@@ -859,6 +900,9 @@ export function ChatGptExportLauncher() {
               </button>
               {status === "mask_survived" ? (
                 <p className="rounded-lg bg-amber-50 p-2 text-xs leading-5 text-amber-800" role="alert">{text.maskSurvived(survivingTerms.join("、"))}</p>
+              ) : null}
+              {status === "secret_blocked" ? (
+                <p className="rounded-lg bg-rose-50 p-2 text-xs leading-5 text-rose-800" role="alert">{text.secrets}</p>
               ) : null}
               {status === "too_large" ? (
                 <p className="rounded-lg bg-amber-50 p-2 text-xs leading-5 text-amber-800" role="alert">{text.tooLarge}</p>

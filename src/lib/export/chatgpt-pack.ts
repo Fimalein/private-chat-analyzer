@@ -2,6 +2,7 @@ import { attachReplyGaps, deriveReplyGaps } from "@/lib/analysis/reply-gaps";
 import type { ChatMessage } from "@/lib/chat-types";
 import { neutralizeExportSpeakers, replaceSpeakerNamesInContent } from "@/lib/export/observer-speakers";
 import { MaskTermSurvivedError, survivingMaskTerms } from "@/lib/privacy/mask-terms";
+import { applyEntityMappings } from "@/lib/privacy/entity-map";
 import { swapObserverSpeakerLabels } from "@/lib/export/observer-fairness-eval";
 import { OBSERVER_COMPARISON_INSTRUCTIONS } from "@/lib/export/observer-comparison";
 import { OBSERVER_ANALYSIS_INSTRUCTIONS } from "@/lib/export/observer-instructions";
@@ -35,6 +36,12 @@ export type ObserverExportVariant = "standard" | "original" | "swapped";
 export type ChatGptExportOptions = {
   dateMode?: ChatGptExportDateMode;
   observerVariant?: ObserverExportVariant;
+  /**
+   * Raw display names/IDs of every participant in the imported chat, so a
+   * participant with no message in the selected scope is still pseudonymized
+   * when mentioned in the text.
+   */
+  participantNames?: readonly string[];
 };
 
 export type ChatGptExportPack = {
@@ -334,14 +341,17 @@ export function buildChatGptExportPack(
 
   const variant = options.observerVariant ?? "standard";
   if (!["standard", "original", "swapped"].includes(variant)) throw new Error("INVALID_OBSERVER_VARIANT");
-  let observerMessages = replaceSpeakerNamesInContent(messages, neutralizeExportSpeakers(messages));
+  let labeled = neutralizeExportSpeakers(messages);
   if (variant !== "standard") {
-    const speakers = new Set(observerMessages.map(m => m.senderName));
+    const speakers = new Set(labeled.map(m => m.senderName));
     if (speakers.size !== 2 || !speakers.has("PERSON_A") || !speakers.has("PERSON_B")) {
       throw new Error("OBSERVER_COMPARISON_REQUIRES_TWO_A_B_SPEAKERS");
     }
     if (variant === "swapped") {
-      observerMessages = observerMessages.map(message => ({
+      // Swap labels and existing A/B references first; display names are then
+      // replaced with the already swapped label, so every body reference
+      // follows its speaker even when it touches other characters.
+      labeled = labeled.map(message => ({
         ...message,
         senderId: swapObserverSpeakerLabels(message.senderId),
         senderName: swapObserverSpeakerLabels(message.senderName),
@@ -349,6 +359,8 @@ export function buildChatGptExportPack(
       }));
     }
   }
+  const otherParticipants = (options.participantNames ?? []).map(name => applyEntityMappings(name, mappings));
+  const observerMessages = replaceSpeakerNamesInContent(messages, labeled, otherParticipants);
   // User-registered mask terms must not survive in any spelling variant.
   const survivors = survivingMaskTerms(observerMessages.map(message => message.content), mappings);
   if (survivors.length > 0) throw new MaskTermSurvivedError(survivors);

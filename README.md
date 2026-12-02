@@ -32,7 +32,7 @@ For the exact runtime behavior, review actions, export gate, and date-anonymizat
 
 ## Release status
 
-**Experimental, for personal use.** The reviewed ChatGPT export was checked with fabricated data, automated tests, a synthetic Chromium network audit and one independent AI code review. It has **not** had a human third-party privacy review.
+**Experimental, for personal use.** The reviewed ChatGPT export was checked with fabricated data, automated tests, a synthetic Chromium network audit and two independent AI code reviews (the second covered the mask words, name replacement and the redesigned dashboard). It has **not** had a human third-party privacy review.
 
 - **LINE** is the primary supported import. Telegram and Meta parsers exist but receive less testing.
 - **Android is not verified on a real device** ([#51](https://github.com/Fimalein/private-chat-analyzer/issues/51)). Phone-sized checks use desktop Chromium emulation only.
@@ -48,11 +48,13 @@ For the exact runtime behavior, review actions, export gate, and date-anonymizat
 - **Reviewed ChatGPT export pack**: choose a scope (last 25 messages by default), then review the exact TXT, JSONL, navigation-only analysis index and model instructions in full (full-screen view available) and approve them before a local ZIP save or device share. Remaining high-risk structured findings and recognized credentials block export, and any change to the source, mappings, scope, date mode or recipient revokes approval.
 - **Optional date anonymization**: keep exact timestamps, shift all dates by whole weeks, or export relative `DAY_0001`-style chronology.
 - **Message explorer**: search/filter/sort structured messages and inspect nearby context.
-- **Interactive charts**: explore message volume, activity patterns, initiative, words, and other chat statistics.
+- **Interactive charts**: explore message volume, activity patterns, initiative, words, and other chat statistics. The word cloud segments Japanese text with the browser's built-in word breaker.
+- **More insights (tabbed card)**: highlights (first message, busiest day, longest daily streak, "on this day", favorite emojis, on-demand signature words), conversation turns and response timing, and questions and replies. These show dates, counts, emojis and words, not message text, and avoid judging either person.
 - **Side chat panel**: inspect chronological messages next to the dashboard.
 - **Share a snapshot**: export the dashboard as a PNG.
 - **Responsive UI**: designed for both phones and computers.
-- **Chinese and English UI**: switch language without leaving the page.
+- **Japanese, English and Traditional Chinese UI**: Japanese by default; switch language without leaving the page.
+- **One action dock**: search, Privacy Review, the ChatGPT export and the experimental strict preview open from a single bar at the bottom of the dashboard.
 
 ## Architecture
 
@@ -113,6 +115,10 @@ npm run build
 ```
 
 The privacy guard is a tripwire, not an anonymity proof. See [docs/privacy/public-repository-policy.md](docs/privacy/public-repository-policy.md).
+
+### Published site
+
+`main` is published to GitHub Pages at <https://fimalein.github.io/private-chat-analyzer/>. A push to `main` is deployed only after the privacy guard, tests, the production dependency audit and a synthetic Chromium network audit of the exact Pages build pass ([release gates](docs/privacy/release-security-gates.md)). Loading the site fetches its static files from GitHub; imported chats stay in the browser.
 
 ## Contributing
 

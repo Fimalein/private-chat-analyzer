@@ -66,6 +66,11 @@ export function neutralizeExportSpeakers(
 }
 
 const MIN_REPLACED_NAME_LENGTH = 2;
+const ALIAS_RE = /^PERSON_[A-Z](?:[0-9]+)?$/;
+const HONORIFICS_AFTER = "さん|ちゃん|くん|君|様|さま|先輩|先生";
+// Anything shaped like an inserted placeholder (PERSON_A, EMAIL_1, NAME_10,
+// [REDACTED_PHONE]) is consumed first and left untouched.
+const PLACEHOLDER_SHAPE = String.raw`\[[A-Z][A-Z0-9_]*\]|(?<![A-Za-z0-9_])[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+(?![A-Za-z0-9_])`;
 
 function escapeRegExp(value: string) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -76,36 +81,86 @@ function codePointLength(value: string) {
 }
 
 /**
- * Replace exact participant display names/IDs that appear in message text
- * with the same role-neutral alias used for that speaker. `prepared` and
- * `neutralized` must be the same messages in the same order (before and after
- * neutralizeExportSpeakers). Single-character names are left alone because
- * replacing them would corrupt ordinary text; nicknames and partial names are
- * not detected here and still need human review.
+ * Short names collide with ordinary words (あや in あやまる, Al in Also), so
+ * they are replaced only when they stand alone or carry an honorific. Longer
+ * names are replaced wherever they appear.
  */
+function namePattern(name: string) {
+  const escaped = escapeRegExp(name);
+  const length = codePointLength(name);
+  if (/^[A-Za-z0-9]+$/.test(name) && length <= 3) {
+    return `(?<![A-Za-z0-9_])${escaped}(?![A-Za-z0-9_])`;
+  }
+  if (/^[぀-ゟ゠-ヿ]+$/u.test(name) && length <= 2) {
+    return String.raw`(?<![\p{L}\p{N}])${escaped}(?=$|[^\p{L}\p{N}]|${HONORIFICS_AFTER})`;
+  }
+  return escaped;
+}
+
+/**
+ * Build a function that replaces participant display names/IDs in message
+ * text with the role-neutral alias of that speaker. `prepared` and
+ * `neutralized` are the same messages before and after
+ * neutralizeExportSpeakers. `otherParticipantNames` lists (already mapped)
+ * names of participants who may have no message in the selection; they get an
+ * unused PERSON_* alias so their names do not stay in the text.
+ *
+ * Single-character names are never replaced. Nicknames, partial names and
+ * short names inside longer words are not replaced and need human review.
+ */
+export function speakerNameReplacer(
+  prepared: readonly ChatMessage[],
+  neutralized: readonly ChatMessage[],
+  otherParticipantNames: readonly string[] = [],
+): { replace: (content: string) => string; names: string[] } {
+  if (prepared.length !== neutralized.length) throw new Error("SPEAKER_NAME_REPLACEMENT_MISMATCH");
+  const aliasByName = new Map<string, string>();
+  const usedAliases = new Set<string>();
+  const usable = (name: string) => name && !ALIAS_RE.test(name) && codePointLength(name) >= MIN_REPLACED_NAME_LENGTH;
+  prepared.forEach((message, index) => {
+    const alias = neutralized[index].senderName;
+    usedAliases.add(alias);
+    for (const raw of [message.senderName, message.senderId]) {
+      const name = raw.trim();
+      if (usable(name) && name !== alias && !aliasByName.has(name)) aliasByName.set(name, alias);
+    }
+  });
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+  let next = 0;
+  for (const raw of otherParticipantNames) {
+    const name = raw.trim();
+    if (ALIAS_RE.test(name)) { usedAliases.add(name); continue; }
+    if (!usable(name) || aliasByName.has(name)) continue;
+    let alias = "";
+    do {
+      alias = `PERSON_${next < alphabet.length ? alphabet[next] : String(next + 1)}`;
+      next += 1;
+    } while (usedAliases.has(alias));
+    usedAliases.add(alias);
+    aliasByName.set(name, alias);
+  }
+  const names = [...aliasByName.keys()];
+  if (names.length === 0) return { replace: content => content, names };
+  // One pass, placeholders first and then longest name first, so neither an
+  // existing placeholder nor an inserted alias is ever rewritten.
+  const pattern = new RegExp(
+    [PLACEHOLDER_SHAPE, ...[...names].sort((a, b) => b.length - a.length).map(namePattern)].join("|"),
+    "gu",
+  );
+  return {
+    replace: content => content.replace(pattern, match => aliasByName.get(match) ?? match),
+    names,
+  };
+}
+
 export function replaceSpeakerNamesInContent(
   prepared: readonly ChatMessage[],
   neutralized: readonly ChatMessage[],
+  otherParticipantNames: readonly string[] = [],
 ): ChatMessage[] {
-  if (prepared.length !== neutralized.length) throw new Error("SPEAKER_NAME_REPLACEMENT_MISMATCH");
-  const aliasByName = new Map<string, string>();
-  prepared.forEach((message, index) => {
-    const alias = neutralized[index].senderName;
-    for (const raw of [message.senderName, message.senderId]) {
-      const name = raw.trim();
-      if (name && name !== alias && codePointLength(name) >= MIN_REPLACED_NAME_LENGTH && !aliasByName.has(name)) {
-        aliasByName.set(name, alias);
-      }
-    }
-  });
-  if (aliasByName.size === 0) return [...neutralized];
-  // One pass, longest name first, so an inserted alias is never rescanned.
-  const pattern = new RegExp(
-    [...aliasByName.keys()].sort((a, b) => b.length - a.length).map(escapeRegExp).join("|"),
-    "gu",
-  );
+  const { replace } = speakerNameReplacer(prepared, neutralized, otherParticipantNames);
   return neutralized.map(message => {
-    const content = message.content.replace(pattern, name => aliasByName.get(name) ?? name);
+    const content = replace(message.content);
     return content === message.content ? message : { ...message, content };
   });
 }
