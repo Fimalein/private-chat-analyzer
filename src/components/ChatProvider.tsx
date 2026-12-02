@@ -4,10 +4,22 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
+import {
+  browserStorage,
+  conversationKey,
+  forgetAllMaskWords,
+  loadMaskWords,
+  mergeRestoredMaskWords,
+  readSavePreference,
+  saveMaskWords,
+  writeSavePreference,
+} from "@/lib/privacy/saved-mask-words";
 import { analyzeChat, type ChatAnalysis } from "@/lib/analyze";
 import type {
   ChatMessage,
@@ -82,6 +94,12 @@ type ChatContextValue = {
   ) => void;
   removeDashboard: (id: string) => void;
   mergeDashboards: (ids: string[]) => boolean;
+  /** Mask words are remembered on this device per conversation. */
+  maskWordsSaving: boolean;
+  /** Turning saving off also deletes every saved mask word on this device. */
+  setMaskWordsSaving: (on: boolean) => void;
+  /** Number of mask words restored from this device for the active chat. */
+  activeRestoredMaskWords: number;
 };
 
 const ChatContext = createContext<ChatContextValue | null>(null);
@@ -111,6 +129,60 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   >({});
   const [privacyReviewDecisionsByDashboard, setPrivacyReviewDecisionsByDashboard] =
     useState<Record<string, PrivacyReviewDecisionMap>>({});
+  const [maskWordsSaving, setMaskWordsSavingState] = useState(true);
+  const [restoredMaskWordsByDashboard, setRestoredMaskWordsByDashboard] =
+    useState<Record<string, number>>({});
+  // Dashboards whose saved mask words were already restored (or skipped).
+  // Nothing is written for a dashboard before that, so an empty map during
+  // import can never overwrite what was saved.
+  const [hydratedDashboards, setHydratedDashboards] = useState<ReadonlySet<string>>(() => new Set());
+  const conversationKeys = useRef(new Map<string, string | null>());
+  const hydrating = useRef(new Set<string>());
+
+  useEffect(() => {
+    // Read the device preference after mount (static export renders without storage).
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setMaskWordsSavingState(readSavePreference(browserStorage()));
+  }, []);
+
+  useEffect(() => {
+    for (const board of dashboards) {
+      if (board.kind === "default" || hydratedDashboards.has(board.id) || hydrating.current.has(board.id)) continue;
+      hydrating.current.add(board.id);
+      void conversationKey([board.usernameA, board.usernameB]).then(key => {
+        conversationKeys.current.set(board.id, key);
+        const saved = maskWordsSaving ? loadMaskWords(browserStorage(), key) : [];
+        if (saved.length) {
+          setPrivacyMappingsByDashboard(current => ({
+            ...current,
+            [board.id]: normalizeEntityMappings(mergeRestoredMaskWords(current[board.id] ?? [], saved).mappings),
+          }));
+          setRestoredMaskWordsByDashboard(current => ({
+            ...current,
+            [board.id]: new Set(saved.map(mapping => mapping.replacement)).size,
+          }));
+        }
+        hydrating.current.delete(board.id);
+        setHydratedDashboards(current => new Set(current).add(board.id));
+      });
+    }
+  }, [dashboards, hydratedDashboards, maskWordsSaving]);
+
+  useEffect(() => {
+    if (!maskWordsSaving) return;
+    const storage = browserStorage();
+    for (const board of dashboards) {
+      if (!hydratedDashboards.has(board.id)) continue;
+      saveMaskWords(storage, conversationKeys.current.get(board.id) ?? null, privacyMappingsByDashboard[board.id] ?? []);
+    }
+  }, [dashboards, hydratedDashboards, maskWordsSaving, privacyMappingsByDashboard]);
+
+  const setMaskWordsSaving = useCallback((on: boolean) => {
+    const storage = browserStorage();
+    writeSavePreference(storage, on);
+    if (!on) forgetAllMaskWords(storage);
+    setMaskWordsSavingState(on);
+  }, []);
 
   const active =
     dashboards.find((item) => item.id === activeId) ?? dashboards[0];
@@ -348,9 +420,15 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       addImportedChat,
       removeDashboard,
       mergeDashboards,
+      maskWordsSaving,
+      setMaskWordsSaving,
+      activeRestoredMaskWords: active ? restoredMaskWordsByDashboard[active.id] ?? 0 : 0,
     }),
     [
-      active?.platform,
+      maskWordsSaving,
+      setMaskWordsSaving,
+      restoredMaskWordsByDashboard,
+      active,
       activeId,
       activePrivacyMappings,
       activePrivacyReviewDecisions,

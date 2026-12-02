@@ -44,7 +44,7 @@ For the exact runtime behavior, review actions, export gate, and date-anonymizat
 
 - **Browser-local import and analysis**: parsing, charts, message exploration, privacy mappings, and export preparation operate on the client side.
 - **Privacy Review**: scan supported structured PII and choose pseudonymize, redact, or keep / ignore.
-- **Mask words**: in the export dialog, register nicknames, names, places, schools or companies (with one-tap suggestions for words before さん/くん). They become `NAME_1`, `PLACE_1` and so on in all four files; kana and letter-case variants are registered together, and export stops if a registered word survives in another spelling. The list is never exported.
+- **Mask words**: in the export dialog, register nicknames, names, places, schools or companies (with one-tap suggestions for words before さん/くん). They become `NAME_1`, `PLACE_1` and so on in all four files; kana and letter-case variants are registered together, and export stops if a registered word survives in another spelling. The list is never exported. By default the words are remembered in this browser per conversation (keyed by a hash of the participant names) and restored when a chat with the same people is imported; turning this off deletes them from the device.
 - **Reviewed ChatGPT export pack**: choose a scope (last 25 messages by default), then review the exact TXT, JSONL, navigation-only analysis index and model instructions in full (full-screen view available) and approve them before a local ZIP save or device share. Remaining high-risk structured findings and recognized credentials block export, and any change to the source, mappings, scope, date mode or recipient revokes approval.
 - **Optional date anonymization**: keep exact timestamps, shift all dates by whole weeks, or export relative `DAY_0001`-style chronology.
 - **Message explorer**: search/filter/sort structured messages and inspect nearby context.
@@ -72,7 +72,7 @@ The main data flow is:
 | Domain | `src/lib/` | Import, parsers, analysis, privacy logic, ChatGPT export pack |
 | Tests | `tests/` | Parser, analysis, privacy, export, and synthetic regression tests |
 
-Privacy mappings and review decisions are browser-session state. Raw source-to-pseudonym mappings are not included in the ChatGPT export pack. Export files are generated only after an explicit user action; after that, browser/OS sharing behavior is outside the application boundary.
+Privacy mappings and review decisions are browser-session state, except mask words, which are saved in this browser's localStorage per conversation unless the user turns saving off. Nothing else from an imported chat is stored. Raw source-to-pseudonym mappings are not included in the ChatGPT export pack. Export files are generated only after an explicit user action; after that, browser/OS sharing behavior is outside the application boundary.
 
 ## Deploy locally
 

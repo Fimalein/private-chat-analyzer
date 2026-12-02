@@ -63,7 +63,10 @@ function randomWeekShift() {
 }
 
 export function ChatGptExportLauncher() {
-  const { dashboards, activeId, activePrivacyMappings, setPrivacyMappings } = useChat();
+  const {
+    dashboards, activeId, activePrivacyMappings, setPrivacyMappings,
+    maskWordsSaving, setMaskWordsSaving, activeRestoredMaskWords,
+  } = useChat();
   const { locale } = useLocale();
   const [open, setOpen] = useState(false);
   const [maskInput, setMaskInput] = useState("");
@@ -247,6 +250,9 @@ export function ChatGptExportLauncher() {
             "あだ名や呼び方は検出できないので、プレビューで確認してください。",
           tooLarge: "選択範囲が大きすぎて、端末内で安全に検査できません（書き出しを止めました）。「最新のメッセージ」や日付指定で範囲を狭めてください。",
           maskTitle: "マスクしたい言葉（あだ名・人の名前・場所・学校・会社など）",
+          maskSave: "この端末に保存する（同じ相手との会話を読み込むと自動で復元）",
+          maskSaveNote: "保存先はこのブラウザだけで、外部には送りません。ただ、この端末を使える人は保存した言葉を見られます。オフにすると、この端末に保存した言葉はすべて削除されます。",
+          maskRestored: (n: number) => `前回この相手で登録した言葉を${n}件読み込みました。`,
           maskInfo: "登録した言葉は4ファイルの中で NAME_1・PLACE_1 などに置き換わります。ひらがな/カタカナ・大文字/小文字の表記ゆれも一緒に登録します。登録した一覧は書き出しません。",
           maskPlaceholder: "例：たっくん、〇〇高校",
           maskAdd: "追加",
@@ -334,6 +340,9 @@ export function ChatGptExportLauncher() {
             "Nicknames are not detected, so check the preview.",
           tooLarge: "The selection is too large to inspect safely on this device, so export was stopped. Narrow the scope (most recent messages or a date range).",
           maskTitle: "Words to mask (nicknames, names, places, schools, companies)",
+          maskSave: "Save on this device (restored when you import a chat with the same people)",
+          maskSaveNote: "Saved only in this browser and never sent anywhere, but anyone who can use this device can see the saved words. Turning this off deletes every saved word on this device.",
+          maskRestored: (n: number) => `Restored ${n} word(s) you registered for this chat before.`,
           maskInfo: "Registered words become NAME_1, PLACE_1 and so on in all four files. Kana and letter-case variants are registered too. The list itself is never exported.",
           maskPlaceholder: "e.g. a nickname or a school",
           maskAdd: "Add",
@@ -412,6 +421,9 @@ export function ChatGptExportLauncher() {
             "無法偵測暱稱，請在預覽中確認。",
           tooLarge: "選取範圍過大，無法在本機安全檢查，已停止匯出。請縮小範圍（最近的訊息或日期範圍）。",
           maskTitle: "要遮蔽的詞（暱稱、人名、地點、學校、公司等）",
+          maskSave: "儲存在此裝置（匯入同一對象的對話時自動還原）",
+          maskSaveNote: "只儲存在此瀏覽器，不會傳送到外部；但能使用此裝置的人可以看到已儲存的詞。關閉後會刪除此裝置上所有已儲存的詞。",
+          maskRestored: (n: number) => `已還原先前為此對話登錄的 ${n} 個詞。`,
           maskInfo: "登錄的詞會在4個檔案中替換為 NAME_1、PLACE_1 等。平假名/片假名、大小寫的變體也會一併登錄。登錄清單本身不會匯出。",
           maskPlaceholder: "例：暱稱、學校名稱",
           maskAdd: "新增",
@@ -853,6 +865,17 @@ export function ChatGptExportLauncher() {
             <div className="mt-4 space-y-2 rounded-xl border border-card-border p-3 text-xs">
               <p className="font-semibold text-accent-deep">{text.maskTitle}</p>
               <p className="leading-5 text-muted">{text.maskInfo}</p>
+              {activeRestoredMaskWords > 0 && maskWordsSaving ? (
+                <p className="rounded-lg bg-emerald-50 p-2 leading-5 text-emerald-800" role="status">💾 {text.maskRestored(activeRestoredMaskWords)}</p>
+              ) : null}
+              <label className="flex items-start gap-2 leading-5">
+                <input type="checkbox" className="mt-1" checked={maskWordsSaving}
+                  onChange={event => setMaskWordsSaving(event.target.checked)} />
+                <span>
+                  <span className="font-semibold text-accent-deep">{text.maskSave}</span>
+                  <span className="block text-muted">{text.maskSaveNote}</span>
+                </span>
+              </label>
               <form className="flex flex-wrap gap-2" onSubmit={event => { event.preventDefault(); addMaskTerm(maskInput, maskKind); }}>
                 <input aria-label="Word to mask" value={maskInput} onChange={event => setMaskInput(event.target.value)}
                   placeholder={text.maskPlaceholder} autoComplete="off" spellCheck={false}
